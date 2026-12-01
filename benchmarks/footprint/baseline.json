@@ -1,703 +1,703 @@
 {
-  "environments": [
+  "environments" : [
     {
-      "description": "GitHub-hosted macos-26 arm64 runner (3-core VirtualMac2,1). Shared hardware: absolute budgets carry CI noise; paired checks are the primary PR signal.",
-      "key": "macos26-arm64-VirtualMac2,1-3cpu",
-      "suites": {
-        "extended": {
-          "processes": 1000,
-          "scenarios": {
-            "live-background": {
-              "appAverageCPUPercent": {
-                "baseline": 3.9369167691608373,
-                "budget": 5.222
+      "description" : "GitHub-hosted macos-26 arm64 runner (3-core VirtualMac2,1). Shared hardware: absolute budgets carry CI noise; paired checks are the primary PR signal.",
+      "key" : "macos26-arm64-VirtualMac2,1-3cpu",
+      "suites" : {
+        "extended" : {
+          "processes" : 1000,
+          "scenarios" : {
+            "live-background" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 3.9369167691608373,
+                "budget" : 5.222
               },
-              "appP95CPUPercent": {
-                "baseline": 21.451326815167903,
-                "budget": 28.315
+              "appP95CPUPercent" : {
+                "baseline" : 21.451326815167903,
+                "budget" : 28.315
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 1.0280530904604157,
-                "budget": 1.586
+              "collectorAverageCPUPercent" : {
+                "baseline" : 1.0280530904604157,
+                "budget" : 1.586
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 5.129917447972208,
-                "budget": 6.913
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 5.129917447972208,
+                "budget" : 6.913
               },
-              "footprintGrowthBytesPerHour": {
-                "baseline": 31555058.45300954,
-                "budget": 62778094.421
+              "footprintGrowthBytesPerHour" : {
+                "baseline" : 31555058.45300954,
+                "budget" : 62778094.421
               },
-              "peakFootprintBytes": {
-                "baseline": 83986624,
-                "budget": 121760496
+              "peakFootprintBytes" : {
+                "baseline" : 83986624,
+                "budget" : 121760496
               },
-              "steadyFootprintBytes": {
-                "baseline": 82348224,
-                "budget": 111323888
+              "steadyFootprintBytes" : {
+                "baseline" : 82348224,
+                "budget" : 111323888
               }
             },
-            "navigation": {
-              "appAverageCPUPercent": {
-                "baseline": 10.06800742007506,
-                "budget": 13.441
+            "navigation" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 10.06800742007506,
+                "budget" : 13.441
               },
-              "appP95CPUPercent": {
-                "baseline": 55.43259574865455,
-                "budget": 70.791
+              "appP95CPUPercent" : {
+                "baseline" : 55.43259574865455,
+                "budget" : 70.791
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 10.150784153971175,
-                "budget": 13.743
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 10.150784153971175,
+                "budget" : 13.743
               },
-              "footprintGrowthBytesPerHour": {
-                "baseline": -72202398.88590573,
-                "budget": -23674071.984
+              "footprintGrowthBytesPerHour" : {
+                "baseline" : -72202398.88590573,
+                "budget" : -23674071.984
               },
-              "peakFootprintBytes": {
-                "baseline": 214239680,
-                "budget": 284576816
+              "peakFootprintBytes" : {
+                "baseline" : 214239680,
+                "budget" : 284576816
               },
-              "steadyFootprintBytes": {
-                "baseline": 138201472,
-                "budget": 181140448
+              "steadyFootprintBytes" : {
+                "baseline" : 138201472,
+                "budget" : 181140448
               }
             }
           },
-          "seconds": 1200,
-          "source": "9f054d8 and 2fcb960 (no Sources changes between), Performance runs 46678866921, 46688784281, 46688796623"
+          "seconds" : 1200,
+          "source" : "9f054d8 and 2fcb960 (no Sources changes between), Performance runs 46678866921, 46688784281, 46688796623"
         },
-        "pull-request": {
-          "processes": 1000,
-          "scenarios": {
-            "dashboard": {
-              "appAverageCPUPercent": {
-                "baseline": 4.769786699130908,
-                "budget": 8.05
+        "pull-request" : {
+          "processes" : 1000,
+          "scenarios" : {
+            "dashboard" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 4.769786699130908,
+                "budget" : 8.05
               },
-              "appP95CPUPercent": {
-                "baseline": 29.271606382117433,
-                "budget": 54.874
+              "appP95CPUPercent" : {
+                "baseline" : 29.271606382117433,
+                "budget" : 54.874
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 8.489186059572944,
-                "budget": 13.058
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 8.489186059572944,
+                "budget" : 13.058
               },
-              "peakFootprintBytes": {
-                "baseline": 107342176,
-                "budget": 150954936
+              "peakFootprintBytes" : {
+                "baseline" : 107342176,
+                "budget" : 150954936
               },
-              "steadyFootprintBytes": {
-                "baseline": 102418752,
-                "budget": 136412048
+              "steadyFootprintBytes" : {
+                "baseline" : 102418752,
+                "budget" : 136412048
               }
             },
-            "hidden": {
-              "appAverageCPUPercent": {
-                "baseline": 5.062954642354243,
-                "budget": 10.012
+            "hidden" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 5.062954642354243,
+                "budget" : 10.012
               },
-              "appP95CPUPercent": {
-                "baseline": 25.769716817004586,
-                "budget": 48.838
+              "appP95CPUPercent" : {
+                "baseline" : 25.769716817004586,
+                "budget" : 48.838
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 8.531058017249338,
-                "budget": 18.772
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 8.531058017249338,
+                "budget" : 18.772
               },
-              "peakFootprintBytes": {
-                "baseline": 92490048,
-                "budget": 132389776
+              "peakFootprintBytes" : {
+                "baseline" : 92490048,
+                "budget" : 132389776
               },
-              "steadyFootprintBytes": {
-                "baseline": 92145984,
-                "budget": 123571088
+              "steadyFootprintBytes" : {
+                "baseline" : 92145984,
+                "budget" : 123571088
               }
             },
-            "live-background": {
-              "appAverageCPUPercent": {
-                "baseline": 3.7646526812927563,
-                "budget": 9.651
+            "live-background" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 3.7646526812927563,
+                "budget" : 9.651
               },
-              "appP95CPUPercent": {
-                "baseline": 19.09387672084195,
-                "budget": 51.851
+              "appP95CPUPercent" : {
+                "baseline" : 19.09387672084195,
+                "budget" : 51.851
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 1.39633592412269,
-                "budget": 4.471
+              "collectorAverageCPUPercent" : {
+                "baseline" : 1.39633592412269,
+                "budget" : 4.471
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 7.951600869171097,
-                "budget": 19.842
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 7.951600869171097,
+                "budget" : 19.842
               },
-              "peakFootprintBytes": {
-                "baseline": 67979584,
-                "budget": 101751696
+              "peakFootprintBytes" : {
+                "baseline" : 67979584,
+                "budget" : 101751696
               },
-              "steadyFootprintBytes": {
-                "baseline": 67799328,
-                "budget": 93137768
+              "steadyFootprintBytes" : {
+                "baseline" : 67799328,
+                "budget" : 93137768
               }
             },
-            "live-energy": {
-              "appAverageCPUPercent": {
-                "baseline": 3.301741054516514,
-                "budget": 6.843
+            "live-energy" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 3.301741054516514,
+                "budget" : 6.843
               },
-              "appP95CPUPercent": {
-                "baseline": 15.546100057711026,
-                "budget": 33.23
+              "appP95CPUPercent" : {
+                "baseline" : 15.546100057711026,
+                "budget" : 33.23
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 2.6238454278838095,
-                "budget": 5.454
+              "collectorAverageCPUPercent" : {
+                "baseline" : 2.6238454278838095,
+                "budget" : 5.454
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 8.674653255192885,
-                "budget": 16.633
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 8.674653255192885,
+                "budget" : 16.633
               },
-              "peakFootprintBytes": {
-                "baseline": 71690560,
-                "budget": 106390416
+              "peakFootprintBytes" : {
+                "baseline" : 71690560,
+                "budget" : 106390416
               },
-              "steadyFootprintBytes": {
-                "baseline": 68938048,
-                "budget": 94561168
+              "steadyFootprintBytes" : {
+                "baseline" : 68938048,
+                "budget" : 94561168
               }
             },
-            "navigation": {
-              "appAverageCPUPercent": {
-                "baseline": 10.771865517592982,
-                "budget": 22.109
+            "navigation" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 10.771865517592982,
+                "budget" : 22.109
               },
-              "appP95CPUPercent": {
-                "baseline": 48.869586690308196,
-                "budget": 100.826
+              "appP95CPUPercent" : {
+                "baseline" : 48.869586690308196,
+                "budget" : 100.826
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 12.92988635052359,
-                "budget": 24.928
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 12.92988635052359,
+                "budget" : 24.928
               },
-              "peakFootprintBytes": {
-                "baseline": 171665824,
-                "budget": 231359496
+              "peakFootprintBytes" : {
+                "baseline" : 171665824,
+                "budget" : 231359496
               },
-              "steadyFootprintBytes": {
-                "baseline": 145394048,
-                "budget": 190131168
+              "steadyFootprintBytes" : {
+                "baseline" : 145394048,
+                "budget" : 190131168
               }
             }
           },
-          "seconds": 30,
-          "source": "9f054d8 (merge e2d5d84), Performance run 46678884947 attempts 1 and 2"
+          "seconds" : 30,
+          "source" : "9f054d8 (merge e2d5d84), Performance run 46678884947 attempts 1 and 2"
         },
-        "scheduled": {
-          "historyProcesses": 500,
-          "processes": 1000,
-          "scenarios": {
-            "background": {
-              "appAverageCPUPercent": {
-                "baseline": 0.21878759382374352,
-                "budget": 0.601
+        "scheduled" : {
+          "historyProcesses" : 500,
+          "processes" : 1000,
+          "scenarios" : {
+            "background" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 0.24363152568595375,
+                "budget" : 0.799
               },
-              "appP95CPUPercent": {
-                "baseline": 0.6325378532095914,
-                "budget": 2.567
+              "appP95CPUPercent" : {
+                "baseline" : 0.6666846145922027,
+                "budget" : 3.589
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 0.6617588198413398,
-                "budget": 1.535
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 0.6549373032465855,
+                "budget" : 1.637
               },
-              "peakFootprintBytes": {
-                "baseline": 21579456,
-                "budget": 43751536
+              "peakFootprintBytes" : {
+                "baseline" : 21571232,
+                "budget" : 43741256
               },
-              "steadyFootprintBytes": {
-                "baseline": 21563072,
-                "budget": 35342448
+              "steadyFootprintBytes" : {
+                "baseline" : 21554848,
+                "budget" : 35332168
               }
             },
-            "battery": {
-              "appAverageCPUPercent": {
-                "baseline": 1.3467009138043198,
-                "budget": 1.984
+            "battery" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 1.3569211316972325,
+                "budget" : 2.347
               },
-              "appP95CPUPercent": {
-                "baseline": 6.7014938661259915,
-                "budget": 9.877
+              "appP95CPUPercent" : {
+                "baseline" : 6.758143138765103,
+                "budget" : 10.882
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 3.7667331817512655,
-                "budget": 5.816
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 3.56403049367583,
+                "budget" : 5.702
               },
-              "peakFootprintBytes": {
-                "baseline": 68159680,
-                "budget": 101976816
+              "peakFootprintBytes" : {
+                "baseline" : 68184288,
+                "budget" : 102007576
               },
-              "steadyFootprintBytes": {
-                "baseline": 63211712,
-                "budget": 87403248
+              "steadyFootprintBytes" : {
+                "baseline" : 63449248,
+                "budget" : 87700168
               }
             },
-            "connections": {
-              "appAverageCPUPercent": {
-                "baseline": 1.3545817085721295,
-                "budget": 2.43
+            "connections" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 1.9438999960015986,
+                "budget" : 4.605
               },
-              "appP95CPUPercent": {
-                "baseline": 6.794641290034427,
-                "budget": 10.498
+              "appP95CPUPercent" : {
+                "baseline" : 8.822521111298427,
+                "budget" : 27.821
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 5.7980232481820195,
-                "budget": 8.667
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 5.814624704337273,
+                "budget" : 9.829
               },
-              "peakFootprintBytes": {
-                "baseline": 95373568,
-                "budget": 135994176
+              "peakFootprintBytes" : {
+                "baseline" : 99961024,
+                "budget" : 141728496
               },
-              "steadyFootprintBytes": {
-                "baseline": 95209728,
-                "budget": 127400768
+              "steadyFootprintBytes" : {
+                "baseline" : 95250688,
+                "budget" : 127451968
               }
             },
-            "cpu": {
-              "appAverageCPUPercent": {
-                "baseline": 4.019761082242744,
-                "budget": 5.325
+            "cpu" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 4.0286652315920275,
+                "budget" : 6.887
               },
-              "appP95CPUPercent": {
-                "baseline": 22.20159086986592,
-                "budget": 34.827
+              "appP95CPUPercent" : {
+                "baseline" : 22.155453482880898,
+                "budget" : 41.67
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 7.005783061875245,
-                "budget": 11.737
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 6.472977791860252,
+                "budget" : 11.351
               },
-              "peakFootprintBytes": {
-                "baseline": 99174720,
-                "budget": 140745616
+              "peakFootprintBytes" : {
+                "baseline" : 99158336,
+                "budget" : 140725136
               },
-              "steadyFootprintBytes": {
-                "baseline": 94095744,
-                "budget": 126008288
+              "steadyFootprintBytes" : {
+                "baseline" : 94079232,
+                "budget" : 125987648
               }
             },
-            "dashboard": {
-              "appAverageCPUPercent": {
-                "baseline": 5.4377540333293775,
-                "budget": 7.43
+            "dashboard" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 5.073316922612769,
+                "budget" : 9.096
               },
-              "appP95CPUPercent": {
-                "baseline": 33.83238115913776,
-                "budget": 52.309
+              "appP95CPUPercent" : {
+                "baseline" : 29.390361267499745,
+                "budget" : 54.509
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 9.936060196972853,
-                "budget": 14.85
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 8.218191899222074,
+                "budget" : 13.653
               },
-              "peakFootprintBytes": {
-                "baseline": 108169600,
-                "budget": 151989216
+              "peakFootprintBytes" : {
+                "baseline" : 107465024,
+                "budget" : 151108496
               },
-              "steadyFootprintBytes": {
-                "baseline": 101665088,
-                "budget": 135469968
+              "steadyFootprintBytes" : {
+                "baseline" : 102091072,
+                "budget" : 136002448
               }
             },
-            "energy": {
-              "appAverageCPUPercent": {
-                "baseline": 1.9995094848414308,
-                "budget": 2.8
+            "energy" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 2.0241808739105984,
+                "budget" : 3.553
               },
-              "appP95CPUPercent": {
-                "baseline": 9.95889467989275,
-                "budget": 16.175
+              "appP95CPUPercent" : {
+                "baseline" : 10.94947561560608,
+                "budget" : 21.994
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 3.2719103148946904,
-                "budget": 7.184
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 4.146749757113517,
+                "budget" : 7.413
               },
-              "peakFootprintBytes": {
-                "baseline": 63080640,
-                "budget": 95628016
+              "peakFootprintBytes" : {
+                "baseline" : 63047840,
+                "budget" : 95587016
               },
-              "steadyFootprintBytes": {
-                "baseline": 62245056,
-                "budget": 86194928
+              "steadyFootprintBytes" : {
+                "baseline" : 62245056,
+                "budget" : 86194928
               }
             },
-            "files": {
-              "appAverageCPUPercent": {
-                "baseline": 1.5542291357952043,
-                "budget": 3.045
+            "files" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 1.6640476821425105,
+                "budget" : 3.029
               },
-              "appP95CPUPercent": {
-                "baseline": 8.787006681048377,
-                "budget": 16.728
+              "appP95CPUPercent" : {
+                "baseline" : 9.107081437375093,
+                "budget" : 16.317
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 4.742702090602552,
-                "budget": 6.429
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 4.97460962750955,
+                "budget" : 8.729
               },
-              "peakFootprintBytes": {
-                "baseline": 102091008,
-                "budget": 144390976
+              "peakFootprintBytes" : {
+                "baseline" : 102148416,
+                "budget" : 144462736
               },
-              "steadyFootprintBytes": {
-                "baseline": 97454464,
-                "budget": 130206688
+              "steadyFootprintBytes" : {
+                "baseline" : 97560800,
+                "budget" : 130339608
               }
             },
-            "hidden": {
-              "appAverageCPUPercent": {
-                "baseline": 4.1919206458837435,
-                "budget": 6.945
+            "hidden" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 3.9341489868725867,
+                "budget" : 7.932
               },
-              "appP95CPUPercent": {
-                "baseline": 18.54188190881435,
-                "budget": 35.701
+              "appP95CPUPercent" : {
+                "baseline" : 18.974692357394332,
+                "budget" : 43.152
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 7.445906297434247,
-                "budget": 10.269
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 7.2668172369889135,
+                "budget" : 14.821
               },
-              "peakFootprintBytes": {
-                "baseline": 92391808,
-                "budget": 132266976
+              "peakFootprintBytes" : {
+                "baseline" : 92080384,
+                "budget" : 131877696
               },
-              "steadyFootprintBytes": {
-                "baseline": 92195200,
-                "budget": 123632608
+              "steadyFootprintBytes" : {
+                "baseline" : 91678976,
+                "budget" : 122987328
               }
             },
-            "inspector": {
-              "appAverageCPUPercent": {
-                "baseline": 0.9880358843120031,
-                "budget": 1.543
+            "inspector" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 1.151650724018661,
+                "budget" : 2.334
               },
-              "appP95CPUPercent": {
-                "baseline": 5.227339990453188,
-                "budget": 8.035
+              "appP95CPUPercent" : {
+                "baseline" : 5.314534950876752,
+                "budget" : 11.51
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 2.3545815410955573,
-                "budget": 4.853
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 2.7636200857237654,
+                "budget" : 5.967
               },
-              "peakFootprintBytes": {
-                "baseline": 49629376,
-                "budget": 78813936
+              "peakFootprintBytes" : {
+                "baseline" : 54012064,
+                "budget" : 84292296
               },
-              "steadyFootprintBytes": {
-                "baseline": 49383616,
-                "budget": 70118128
+              "steadyFootprintBytes" : {
+                "baseline" : 49481856,
+                "budget" : 70240928
               }
             },
-            "live-background": {
-              "appAverageCPUPercent": {
-                "baseline": 4.034291546628985,
-                "budget": 6.211
+            "live-background" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 3.968095837622917,
+                "budget" : 8.114
               },
-              "appP95CPUPercent": {
-                "baseline": 22.143993651331904,
-                "budget": 41.291
+              "appP95CPUPercent" : {
+                "baseline" : 20.304785663122036,
+                "budget" : 43.437
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 1.2961707268293512,
-                "budget": 2.295
+              "collectorAverageCPUPercent" : {
+                "baseline" : 1.3816717262377942,
+                "budget" : 2.806
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 9.000275075939243,
-                "budget": 14.621
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 8.968944538843743,
+                "budget" : 17.229
               },
-              "peakFootprintBytes": {
-                "baseline": 67733824,
-                "budget": 101444496
+              "peakFootprintBytes" : {
+                "baseline" : 68028576,
+                "budget" : 101812936
               },
-              "steadyFootprintBytes": {
-                "baseline": 67045696,
-                "budget": 92195728
+              "steadyFootprintBytes" : {
+                "baseline" : 67840160,
+                "budget" : 93188808
               }
             },
-            "live-dashboard": {
-              "appAverageCPUPercent": {
-                "baseline": 4.401081991463086,
-                "budget": 5.802
+            "live-dashboard" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 4.382358446175138,
+                "budget" : 6.955
               },
-              "appP95CPUPercent": {
-                "baseline": 23.671169716897023,
-                "budget": 34.787
+              "appP95CPUPercent" : {
+                "baseline" : 23.010331967103426,
+                "budget" : 38.985
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 1.2321916731504672,
-                "budget": 1.841
+              "collectorAverageCPUPercent" : {
+                "baseline" : 1.2278750822816558,
+                "budget" : 2.436
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 8.870303039958799,
-                "budget": 13.898
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 8.833721064162916,
+                "budget" : 14.483
               },
-              "peakFootprintBytes": {
-                "baseline": 82954560,
-                "budget": 120470416
+              "peakFootprintBytes" : {
+                "baseline" : 82946368,
+                "budget" : 120460176
               },
-              "steadyFootprintBytes": {
-                "baseline": 77596992,
-                "budget": 105384848
+              "steadyFootprintBytes" : {
+                "baseline" : 77695264,
+                "budget" : 105507688
               }
             },
-            "live-energy": {
-              "appAverageCPUPercent": {
-                "baseline": 3.4068852934287435,
-                "budget": 5.054
+            "live-energy" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 2.895391639560855,
+                "budget" : 5.485
               },
-              "appP95CPUPercent": {
-                "baseline": 14.90292892023277,
-                "budget": 24.148
+              "appP95CPUPercent" : {
+                "baseline" : 14.281867091815357,
+                "budget" : 26.498
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 2.5644712237877685,
-                "budget": 4.021
+              "collectorAverageCPUPercent" : {
+                "baseline" : 2.4152499813951653,
+                "budget" : 4.417
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 8.449258936758598,
-                "budget": 13.551
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 7.802140754286344,
+                "budget" : 13.703
               },
-              "peakFootprintBytes": {
-                "baseline": 71305536,
-                "budget": 105909136
+              "peakFootprintBytes" : {
+                "baseline" : 72386816,
+                "budget" : 107260736
               },
-              "steadyFootprintBytes": {
-                "baseline": 68962624,
-                "budget": 94591888
+              "steadyFootprintBytes" : {
+                "baseline" : 69273760,
+                "budget" : 94980808
               }
             },
-            "live-history": {
-              "appAverageCPUPercent": {
-                "baseline": 19.135135778693474,
-                "budget": 24.219
+            "live-history" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 18.13469173339685,
+                "budget" : 31.682
               },
-              "appP95CPUPercent": {
-                "baseline": 88.12972094624031,
-                "budget": 137.979
+              "appP95CPUPercent" : {
+                "baseline" : 75.77446023972973,
+                "budget" : 124.09
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 1.427098694647798,
-                "budget": 2.611
+              "collectorAverageCPUPercent" : {
+                "baseline" : 1.194005293643164,
+                "budget" : 2.611
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 27.306840840708205,
-                "budget": 39.418
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 25.16130101212505,
+                "budget" : 41.467
               },
-              "peakFootprintBytes": {
-                "baseline": 112052608,
-                "budget": 156842976
+              "peakFootprintBytes" : {
+                "baseline" : 110930208,
+                "budget" : 155439976
               },
-              "steadyFootprintBytes": {
-                "baseline": 106039616,
-                "budget": 140938128
+              "steadyFootprintBytes" : {
+                "baseline" : 105974048,
+                "budget" : 140856168
               }
             },
-            "memory": {
-              "appAverageCPUPercent": {
-                "baseline": 1.918144720618105,
-                "budget": 2.981
+            "memory" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 1.925767063224924,
+                "budget" : 3.33
               },
-              "appP95CPUPercent": {
-                "baseline": 8.89786017591278,
-                "budget": 12.623
+              "appP95CPUPercent" : {
+                "baseline" : 9.551271862209779,
+                "budget" : 20.067
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 3.621325424484745,
-                "budget": 5.595
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 3.9314542080134127,
+                "budget" : 7.398
               },
-              "peakFootprintBytes": {
-                "baseline": 60852416,
-                "budget": 92842736
+              "peakFootprintBytes" : {
+                "baseline" : 61982880,
+                "budget" : 94255816
               },
-              "steadyFootprintBytes": {
-                "baseline": 60524736,
-                "budget": 84044528
+              "steadyFootprintBytes" : {
+                "baseline" : 60573888,
+                "budget" : 84105968
               }
             },
-            "navigation": {
-              "appAverageCPUPercent": {
-                "baseline": 12.260127829768347,
-                "budget": 15.626
+            "navigation" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 12.058680784445619,
+                "budget" : 18.284
               },
-              "appP95CPUPercent": {
-                "baseline": 64.9382733079911,
-                "budget": 98.373
+              "appP95CPUPercent" : {
+                "baseline" : 65.05650595219892,
+                "budget" : 103.711
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 14.611894518808304,
-                "budget": 20.672
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 14.17872375286933,
+                "budget" : 22.555
               },
-              "peakFootprintBytes": {
-                "baseline": 172804544,
-                "budget": 232782896
+              "peakFootprintBytes" : {
+                "baseline" : 168315200,
+                "budget" : 227171216
               },
-              "steadyFootprintBytes": {
-                "baseline": 144673152,
-                "budget": 189230048
+              "steadyFootprintBytes" : {
+                "baseline" : 145303872,
+                "budget" : 190018448
               }
             },
-            "servers": {
-              "appAverageCPUPercent": {
-                "baseline": 8.823948264531905,
-                "budget": 16.651
+            "servers" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 8.536289995168854,
+                "budget" : 15.268
               },
-              "appP95CPUPercent": {
-                "baseline": 47.504203825039426,
-                "budget": 75.091
+              "appP95CPUPercent" : {
+                "baseline" : 44.45070978994376,
+                "budget" : 74.972
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 16.092729533520732,
-                "budget": 24.68
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 15.65526651271249,
+                "budget" : 26.131
               },
-              "peakFootprintBytes": {
-                "baseline": 124193152,
-                "budget": 172018656
+              "peakFootprintBytes" : {
+                "baseline" : 124283168,
+                "budget" : 172131176
               },
-              "steadyFootprintBytes": {
-                "baseline": 119376192,
-                "budget": 157608848
+              "steadyFootprintBytes" : {
+                "baseline" : 119490816,
+                "budget" : 157752128
               }
             },
-            "system": {
-              "appAverageCPUPercent": {
-                "baseline": 1.7375522914269896,
-                "budget": 2.472
+            "system" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 1.5566587952567772,
+                "budget" : 2.8
               },
-              "appP95CPUPercent": {
-                "baseline": 9.684081019939832,
-                "budget": 14.952
+              "appP95CPUPercent" : {
+                "baseline" : 7.960014758043314,
+                "budget" : 15.867
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 5.240125234301265,
-                "budget": 8.735
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 4.033985262708808,
+                "budget" : 7.906
               },
-              "peakFootprintBytes": {
-                "baseline": 67438784,
-                "budget": 101075696
+              "peakFootprintBytes" : {
+                "baseline" : 71862400,
+                "budget" : 106605216
               },
-              "steadyFootprintBytes": {
-                "baseline": 67389632,
-                "budget": 92625648
+              "steadyFootprintBytes" : {
+                "baseline" : 67397824,
+                "budget" : 92635888
               }
             },
-            "thermal": {
-              "appAverageCPUPercent": {
-                "baseline": 1.2042912569338662,
-                "budget": 1.964
+            "thermal" : {
+              "appAverageCPUPercent" : {
+                "baseline" : 1.0991212153810614,
+                "budget" : 2.247
               },
-              "appP95CPUPercent": {
-                "baseline": 5.96812240751435,
-                "budget": 10.727
+              "appP95CPUPercent" : {
+                "baseline" : 5.601563199614731,
+                "budget" : 10.774
               },
-              "collectorAverageCPUPercent": {
-                "baseline": 0,
-                "budget": 0.3
+              "collectorAverageCPUPercent" : {
+                "baseline" : 0,
+                "budget" : 0.3
               },
-              "combinedLifetimeCPUPercent": {
-                "baseline": 2.717311067398257,
-                "budget": 4.607
+              "combinedLifetimeCPUPercent" : {
+                "baseline" : 2.923329598316206,
+                "budget" : 4.931
               },
-              "peakFootprintBytes": {
-                "baseline": 56494272,
-                "budget": 87395056
+              "peakFootprintBytes" : {
+                "baseline" : 55330912,
+                "budget" : 85940856
               },
-              "steadyFootprintBytes": {
-                "baseline": 51873984,
-                "budget": 73231088
+              "steadyFootprintBytes" : {
+                "baseline" : 51865696,
+                "budget" : 73220728
               }
             }
           },
-          "seconds": 30,
-          "source": "9f054d8, Performance run 46678866921"
+          "seconds" : 30,
+          "source" : "9f054d8, 2fcb960, acd5e1a (no Sources changes between), Performance runs 46678866921, 46688784281, 46688796623, 46705004198"
         }
       }
     }
   ],
-  "paired": {
-    "absoluteTolerance": {
-      "appAverageCPUPercent": 2.0,
-      "appP95CPUPercent": 8.0,
-      "collectorAverageCPUPercent": 0.5,
-      "combinedLifetimeCPUPercent": 2.0,
-      "steadyFootprintBytes": 8388608
+  "paired" : {
+    "absoluteTolerance" : {
+      "appAverageCPUPercent" : 2,
+      "appP95CPUPercent" : 8,
+      "collectorAverageCPUPercent" : 0.5,
+      "combinedLifetimeCPUPercent" : 2,
+      "steadyFootprintBytes" : 8388608
     },
-    "relativeTolerance": 0.25
+    "relativeTolerance" : 0.25
   },
-  "procedure": "docs/performance.md#update-the-reviewed-baseline",
-  "rationale": "First CI measurements of 9f054d8/2fcb960 on GitHub-hosted macos-26. Paired floors sit just above the largest paired difference between equivalent code on hosted macos-26 (6 comparisons, PR runs 46678884947 x2 and 46700390664): average CPU 1.77 pp, p95 7.16 pp.",
-  "schemaVersion": 1
+  "procedure" : "docs\/performance.md#update-the-reviewed-baseline",
+  "rationale" : "First CI measurements of 9f054d8\/2fcb960 on GitHub-hosted macos-26. Paired floors sit just above the largest paired difference between equivalent code on hosted macos-26 (6 comparisons, PR runs 46678884947 x2 and 46700390664): average CPU 1.77 pp, p95 7.16 pp.",
+  "schemaVersion" : 1
 }
