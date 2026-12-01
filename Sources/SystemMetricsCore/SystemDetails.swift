@@ -65,12 +65,99 @@ public struct SystemProfilerHardware: Equatable, Sendable {
     public let modelIdentifier: String?
     public let modelNumber: String?
     public let displays: [SystemDisplay]
+    public let chip: String?
+    /// System firmware (boot ROM) version.
+    public let firmwareVersion: String?
+    public let osLoaderVersion: String?
+    /// For example `proc 8:4:4`: total, performance, and efficiency cores.
+    public let processorSummary: String?
+    public let graphics: [String]
 
-    public init(modelName: String?, modelIdentifier: String?, modelNumber: String?, displays: [SystemDisplay]) {
+    public init(
+        modelName: String?, modelIdentifier: String?, modelNumber: String?, displays: [SystemDisplay],
+        chip: String? = nil, firmwareVersion: String? = nil, osLoaderVersion: String? = nil,
+        processorSummary: String? = nil, graphics: [String] = []
+    ) {
         self.modelName = modelName
         self.modelIdentifier = modelIdentifier
         self.modelNumber = modelNumber
         self.displays = displays
+        self.chip = chip
+        self.firmwareVersion = firmwareVersion
+        self.osLoaderVersion = osLoaderVersion
+        self.processorSummary = processorSummary
+        self.graphics = graphics
+    }
+}
+
+/// One CPU cluster (performance level) with its caches, in bytes.
+public struct SystemCPUCluster: Identifiable, Equatable, Sendable {
+    public var id: Int { level }
+    public let level: Int
+    public let name: String
+    public let physicalCores: Int?
+    public let logicalCores: Int?
+    public let l1InstructionCache: Int?
+    public let l1DataCache: Int?
+    public let l2Cache: Int?
+    public let coresPerL2: Int?
+
+    public init(
+        level: Int, name: String, physicalCores: Int?, logicalCores: Int?, l1InstructionCache: Int?,
+        l1DataCache: Int?, l2Cache: Int?, coresPerL2: Int?
+    ) {
+        self.level = level
+        self.name = name
+        self.physicalCores = physicalCores
+        self.logicalCores = logicalCores
+        self.l1InstructionCache = l1InstructionCache
+        self.l1DataCache = l1DataCache
+        self.l2Cache = l2Cache
+        self.coresPerL2 = coresPerL2
+    }
+}
+
+public struct SystemProcessorDetails: Equatable, Sendable {
+    public let clusters: [SystemCPUCluster]
+    public let l3Cache: Int?
+    public let cacheLineSize: Int?
+    public let pageSize: Int?
+    public let physicalMemory: UInt64?
+
+    public init(clusters: [SystemCPUCluster], l3Cache: Int?, cacheLineSize: Int?, pageSize: Int?, physicalMemory: UInt64?) {
+        self.clusters = clusters
+        self.l3Cache = l3Cache
+        self.cacheLineSize = cacheLineSize
+        self.pageSize = pageSize
+        self.physicalMemory = physicalMemory
+    }
+}
+
+public struct SystemKernelDetails: Equatable, Sendable {
+    public let productVersion: String
+    public let build: String?
+    public let kernelVersion: String?
+    public let maximumProcesses: Int?
+    public let maximumProcessesPerUser: Int?
+    public let maximumFiles: Int?
+    public let maximumFilesPerProcess: Int?
+    public let maximumVnodes: Int?
+    public let maximumArgumentBytes: Int?
+
+    public init(
+        productVersion: String, build: String?, kernelVersion: String?, maximumProcesses: Int?,
+        maximumProcessesPerUser: Int?, maximumFiles: Int?, maximumFilesPerProcess: Int?,
+        maximumVnodes: Int?, maximumArgumentBytes: Int?
+    ) {
+        self.productVersion = productVersion
+        self.build = build
+        self.kernelVersion = kernelVersion
+        self.maximumProcesses = maximumProcesses
+        self.maximumProcessesPerUser = maximumProcessesPerUser
+        self.maximumFiles = maximumFiles
+        self.maximumFilesPerProcess = maximumFilesPerProcess
+        self.maximumVnodes = maximumVnodes
+        self.maximumArgumentBytes = maximumArgumentBytes
     }
 }
 
@@ -121,9 +208,53 @@ public enum SystemDetailsParser {
                 ))
             }
         }
+        let graphics = (root["SPDisplaysDataType"] as? [[String: Any]] ?? []).compactMap { adapter -> String? in
+            guard let name = adapter["sppci_model"] as? String ?? adapter["_name"] as? String else { return nil }
+            let cores = adapter["sppci_cores"] as? String
+            return cores.map { "\(name), \($0) cores" } ?? name
+        }
         return SystemProfilerHardware(
             modelName: value("machine_name"), modelIdentifier: value("machine_model"),
-            modelNumber: value("model_number"), displays: displays
+            modelNumber: value("model_number"), displays: displays, chip: value("chip_type") ?? value("cpu_type"),
+            firmwareVersion: value("boot_rom_version"), osLoaderVersion: value("os_loader_version"),
+            processorSummary: value("number_processors"), graphics: graphics
+        )
+    }
+
+    /// Builds CPU clusters from `hw.perflevel*` sysctls; Intel Macs without them fall back to global caches.
+    public static func processor(integer: (String) -> Int?, string: (String) -> String?) -> SystemProcessorDetails {
+        var clusters: [SystemCPUCluster] = []
+        let levels = integer("hw.nperflevels") ?? 0
+        if (1...8).contains(levels) {
+            for level in 0..<levels {
+                let prefix = "hw.perflevel\(level)."
+                clusters.append(SystemCPUCluster(
+                    level: level, name: string(prefix + "name") ?? (level == 0 ? "Performance" : "Efficiency"),
+                    physicalCores: integer(prefix + "physicalcpu"), logicalCores: integer(prefix + "logicalcpu"),
+                    l1InstructionCache: integer(prefix + "l1icachesize"), l1DataCache: integer(prefix + "l1dcachesize"),
+                    l2Cache: integer(prefix + "l2cachesize"), coresPerL2: integer(prefix + "cpusperl2")
+                ))
+            }
+        } else {
+            clusters.append(SystemCPUCluster(
+                level: 0, name: "All cores", physicalCores: integer("hw.physicalcpu"), logicalCores: integer("hw.logicalcpu"),
+                l1InstructionCache: integer("hw.l1icachesize"), l1DataCache: integer("hw.l1dcachesize"),
+                l2Cache: integer("hw.l2cachesize"), coresPerL2: nil
+            ))
+        }
+        return SystemProcessorDetails(
+            clusters: clusters, l3Cache: integer("hw.l3cachesize"), cacheLineSize: integer("hw.cachelinesize"),
+            pageSize: integer("hw.pagesize"), physicalMemory: integer("hw.memsize").map { UInt64($0) }
+        )
+    }
+
+    public static func kernel(productVersion: String, integer: (String) -> Int?, string: (String) -> String?) -> SystemKernelDetails {
+        SystemKernelDetails(
+            productVersion: productVersion, build: string("kern.osversion"),
+            kernelVersion: string("kern.version")?.trimmingCharacters(in: .whitespacesAndNewlines),
+            maximumProcesses: integer("kern.maxproc"), maximumProcessesPerUser: integer("kern.maxprocperuid"),
+            maximumFiles: integer("kern.maxfiles"), maximumFilesPerProcess: integer("kern.maxfilesperproc"),
+            maximumVnodes: integer("kern.maxvnodes"), maximumArgumentBytes: integer("kern.argmax")
         )
     }
 
@@ -164,6 +295,45 @@ public enum SystemDetailsReader {
             computerName: computerName, localHostName: localHostName, bootTime: bootTime,
             serialNumber: serial, hardwareUUID: uuid, warnings: warnings
         )
+    }
+
+    public static func processor() -> SystemProcessorDetails {
+        SystemDetailsParser.processor(integer: sysctlInteger, string: sysctlString)
+    }
+
+    public static func kernel() -> SystemKernelDetails {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return SystemDetailsParser.kernel(
+            productVersion: "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)",
+            integer: sysctlInteger, string: sysctlString
+        )
+    }
+
+    /// Reads a 32- or 64-bit integer sysctl; unavailable or non-positive values are nil.
+    public static func sysctlInteger(_ name: String) -> Int? {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0 else { return nil }
+        switch size {
+        case MemoryLayout<Int32>.size:
+            var value: Int32 = 0
+            guard sysctlbyname(name, &value, &size, nil, 0) == 0, value > 0 else { return nil }
+            return Int(value)
+        case MemoryLayout<Int64>.size:
+            var value: Int64 = 0
+            guard sysctlbyname(name, &value, &size, nil, 0) == 0, value > 0 else { return nil }
+            return Int(value)
+        default:
+            return nil
+        }
+    }
+
+    public static func sysctlString(_ name: String) -> String? {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, (1...16_384).contains(size) else { return nil }
+        var bytes = [CChar](repeating: 0, count: size)
+        guard sysctlbyname(name, &bytes, &size, nil, 0) == 0 else { return nil }
+        let value = String(decoding: bytes.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        return value.isEmpty ? nil : value
     }
 
     private static let volumeKeys: [URLResourceKey] = [

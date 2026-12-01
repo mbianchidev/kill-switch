@@ -93,7 +93,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "SystemMetricsChecks",
-            dependencies: ["InstallCore", "SystemMetricsCore", "TableQueryCore"],
+            dependencies: ["CSQLite", "InstallCore", "SystemMetricsCore", "TableQueryCore"],
             path: "Tests/SystemMetricsChecks"
         ),
         .executableTarget(

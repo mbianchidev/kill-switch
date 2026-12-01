@@ -128,6 +128,42 @@ public struct SystemHardwareInfo: Equatable, Sendable {
     }
 }
 
+/// Capacity and temperature from the AppleSmartBattery registry entry, when the Mac exposes them.
+public struct SystemBatteryDetails: Equatable, Sendable {
+    public let designCapacitymAh: Int?
+    public let fullChargeCapacitymAh: Int?
+    public let temperatureCelsius: Double?
+    public let voltageMillivolts: Int?
+
+    public init(designCapacitymAh: Int?, fullChargeCapacitymAh: Int?, temperatureCelsius: Double?, voltageMillivolts: Int?) {
+        self.designCapacitymAh = designCapacitymAh.flatMap { $0 > 0 ? $0 : nil }
+        self.fullChargeCapacitymAh = fullChargeCapacitymAh.flatMap { $0 > 0 ? $0 : nil }
+        self.temperatureCelsius = temperatureCelsius.flatMap { $0.isFinite && $0 > -40 && $0 < 120 ? $0 : nil }
+        self.voltageMillivolts = voltageMillivolts.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// Full-charge capacity as a share of design capacity, capped at 100%. Nil when either is unknown.
+    public var healthPercent: Int? {
+        guard let designCapacitymAh, let fullChargeCapacitymAh else { return nil }
+        return min(100, Int((Double(fullChargeCapacitymAh) / Double(designCapacitymAh) * 100).rounded()))
+    }
+
+    /// Decodes AppleSmartBattery properties. Apple silicon reports `MaxCapacity` as a percentage, so the
+    /// raw milliamp-hour value is preferred; a percentage is never mistaken for a capacity.
+    public static func decode(_ properties: [String: Any]) -> SystemBatteryDetails {
+        func integer(_ key: String) -> Int? { (properties[key] as? NSNumber)?.intValue }
+        let design = integer("DesignCapacity")
+        var full = integer("AppleRawMaxCapacity") ?? integer("NominalChargeCapacity")
+        if full == nil, let maximum = integer("MaxCapacity"), maximum > 100 { full = maximum }
+        // The registry reports temperature in hundredths of a degree Celsius.
+        let temperature = integer("Temperature").map { Double($0) / 100 }
+        return SystemBatteryDetails(
+            designCapacitymAh: design, fullChargeCapacitymAh: full,
+            temperatureCelsius: temperature, voltageMillivolts: integer("Voltage")
+        )
+    }
+}
+
 public struct SystemHealthSnapshot: Equatable, Sendable {
     public let date: Date
     public let thermalState: SystemThermalState
@@ -136,12 +172,15 @@ public struct SystemHealthSnapshot: Equatable, Sendable {
     public let loadAverages: [Double]?
     public let powerSource: SystemPowerSource
     public let battery: SystemBatteryState
+    public let batteryDetails: SystemBatteryDetails?
     public let warnings: [String]
 
     public init(
         date: Date, thermalState: SystemThermalState, lowPowerMode: Bool, uptime: TimeInterval,
-        loadAverages: [Double]?, powerSource: SystemPowerSource, battery: SystemBatteryState, warnings: [String]
+        loadAverages: [Double]?, powerSource: SystemPowerSource, battery: SystemBatteryState, warnings: [String],
+        batteryDetails: SystemBatteryDetails? = nil
     ) {
+        self.batteryDetails = batteryDetails
         self.date = date
         self.thermalState = thermalState
         self.lowPowerMode = lowPowerMode
@@ -201,12 +240,26 @@ public enum SystemHealthReader {
             power = (.unavailable, .unavailable(message))
             warnings.append(message)
         }
+        var hasBattery = false
+        if case .available = power.1 { hasBattery = true }
         return SystemHealthSnapshot(
             date: Date(), thermalState: SystemThermalState(ProcessInfo.processInfo.thermalState),
             lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
             uptime: ProcessInfo.processInfo.systemUptime, loadAverages: load == 3 ? averages : nil,
-            powerSource: power.0, battery: power.1, warnings: warnings
+            powerSource: power.0, battery: power.1, warnings: warnings,
+            batteryDetails: hasBattery ? batteryDetails() : nil
         )
+    }
+
+    /// Reads optional capacity details. Missing properties stay nil rather than being estimated.
+    public static func batteryDetails() -> SystemBatteryDetails? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        var properties: Unmanaged<CFMutableDictionary>?
+        guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+              let dictionary = properties?.takeRetainedValue() as? [String: Any] else { return nil }
+        return SystemBatteryDetails.decode(dictionary)
     }
 
     public static func battery() throws -> (SystemPowerSource, SystemBatteryState) {
