@@ -130,11 +130,12 @@ comparison with the reference revision.
 
 Budgets are keyed by `macos<major>-<arch>-<hw.model>-<logical CPUs>cpu`,
 reported in each summary. The reviewed environment is GitHub's hosted
-`macos-26` arm64 runner (the image `macos-latest` CI uses, pinned so budgets do not move with image changes). Hosted runners are shared virtual machines, so PR
-checks rely on paired, alternating runs for relative changes and use absolute
-budgets with variance-based margins. Set the `FOOTPRINT_RUNNER` repository
-variable to a dedicated self-hosted macOS runner label for a quieter, controlled
-environment, then review a baseline for its key.
+`macos-26` arm64 runner, the image CI's `macos-latest` uses, pinned so budgets
+do not move with image changes. Hosted runners are shared virtual machines, so
+PR checks rely on paired, alternating runs for relative changes and use
+absolute budgets with variance-based margins. Set the `FOOTPRINT_RUNNER`
+repository variable to a dedicated self-hosted macOS runner label for a
+quieter, controlled environment, then review a baseline for its key.
 
 Any other key, including Intel, another OS major version, or a different
 hardware class, is reported as unsupported and fails until a baseline for it is
