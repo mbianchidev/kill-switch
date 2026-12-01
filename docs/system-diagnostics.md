@@ -92,7 +92,17 @@ labels `ProcessInfo.systemUptime` as awake time since restart, excluding sleep
 rather than claiming total elapsed boot time. Power-source descriptions
 come from IOKit; an optional readable `AppleSmartBattery` cycle counter remains
 unavailable when not exposed. Native battery readings replace the former
-Energy-only battery subprocess.
+Energy-only battery subprocess. Battery health divides `AppleRawMaxCapacity`
+(or `NominalChargeCapacity`) by `DesignCapacity`; Apple silicon's percentage
+`MaxCapacity` is never treated as a capacity.
+
+Battery history reads macOS PowerLog
+(`/private/var/db/powerlog/Library/BatteryUI/CurrentPowerlog.PLSQL`). The database
+and its write-ahead log are copied into a private temporary folder, queried with
+SQLite, and deleted. Table and column names are discovered rather than assumed;
+a missing battery table, missing screen-state table, or denied access is reported
+explicitly. Intervals longer than 90 minutes between samples are treated as
+logging gaps and break the chart.
 
 Energy and System Health share the same battery-status rules. A non-charging
 battery supplying the Mac is discharging, even while its full-charge flag
@@ -101,8 +111,14 @@ discharging, and missing charging flags stay unavailable.
 Time-to-empty is retained only while the battery is actually supplying power;
 AC/UPS charge holds do not display stale discharge estimates.
 
-Thermal pressure uses `ProcessInfo.thermalState`, not private SMC temperature or
-fan interfaces. Before the first health snapshot, the card shows that thermal
+Thermal pressure uses `ProcessInfo.thermalState`. The Thermal page separately
+reads temperature sensors through the IOKit HID event system (resolved at run time
+with `dlsym`; Intel Macs fall back to known SMC temperature keys) and fan speeds
+through the AppleSMC user client. These interfaces are undocumented, so they are
+only read, only while the Thermal page is visible (every five seconds), and a
+failed or unsupported read is shown as unavailable with its reason. Unpopulated
+or implausible sensors (below 1 °C or above 150 °C) are omitted rather than shown,
+and fan bars are relative to each fan's reported maximum. Before the first health snapshot, the card shows that thermal
 information is being collected; an unavailable state is shown only after a
 completed read reports it. Low Power Mode comes from `ProcessInfo`. Automatic health reads
 are at least thirty seconds apart after completion, including across page

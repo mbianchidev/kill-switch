@@ -123,8 +123,9 @@ the read-only [status command](docs/cli.md#read-saved-status).
 | Dashboard and resources | Global/per-process CPU, memory, traffic, and disk history for 24 hours, plus live energy and process actions |
 | Process inspection | Dedicated Connections, Destinations, and Open files pages, plus per-process files/connections with search, sorting, and reported advisory locks |
 | Developer listeners | Read-only TCP listeners grouped by project or working directory, Git branch context, copy/reveal/browser actions, and no automatic cleanup |
-| System health | CPU/hardware details, system details with storage, displays, and masked identifiers, awake time since restart, load averages, public battery readings, Low Power Mode, and macOS thermal pressure |
-| Software and security | Homebrew upgrades/removals, installed apps marked Homebrew or local, macOS protections, and security updates |
+| System health | CPU/hardware details, firmware, CPU clusters and caches, kernel limits, storage, displays, and masked identifiers; battery health and 30-day PowerLog history; thermal pressure, temperature sensors, and fan speeds |
+| Software and security | Homebrew upgrades/removals, installed apps marked Homebrew or local, scheduled security checks with evidence and remediation links, and security updates |
+| Persistence and drift | Watches launch agents, daemons, helpers, and other persistence locations for changes with signing, notarization, quarantine, and location details; machine baselines with JSON/Markdown drift reports and a daily golden comparison |
 | Startup | Reversible login app, service, and cron controls, with protected macOS entries kept read-only |
 | Disk cleanup | Large files, temporary data, caches, and folders with confirmation and Trash; merged-PR artifact and Mac maintenance steps |
 | Folder size alerts | Background size checks for chosen folders, with per-folder limits, in-app alerts, and macOS notifications |

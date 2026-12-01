@@ -189,6 +189,7 @@ public enum BaselineComparator {
 
 public struct BaselineFormatError: LocalizedError, Equatable {
     public let message: String
+    public init(message: String) { self.message = message }
     public var errorDescription: String? { message }
 }
 

@@ -103,9 +103,10 @@ custom CPU, Memory, Disk, Network, and Energy process table keeps its widths in
 | [`InstallCore`](../Sources/InstallCore) | Binary/symlink path safety, native command execution, whole-app validation, staging, startup confirmation, and rollback |
 | [`MaintenanceCore`](../Sources/MaintenanceCore) | Merged-PR artifact planning, verification, Trash moves and audit log; agent session/worktree discovery; mac maintenance steps (archives, installed DMGs, idle build output, tool caches, Trash), settings and 24-hour summaries |
 | [`ScreenTimeCore`](../Sources/ScreenTimeCore) | Active-time tracking, idle breaks, daily rollover, and reminder boundaries |
-| [`SoftwareInventoryCore`](../Sources/SoftwareInventoryCore) | Homebrew inventory parsing and upgrade/uninstall plans, application scanning and Gatekeeper classification, macOS update parsing, and security posture reads behind a mockable command runner |
-| [`SystemMetricsCore`](../Sources/SystemMetricsCore) | Resource/system-health parsing, continuous sampling policy, PID-safe history/rates and inspection, network destination grouping and interface addresses, system details, bounded project discovery, and private SQLite storage |
-| [`StartupCore`](../Sources/StartupCore) | Startup inventory, protected-service policy, command planning, reversible cron/login changes, and backups |
+| [`SoftwareInventoryCore`](../Sources/SoftwareInventoryCore) | Homebrew inventory parsing and upgrade/uninstall plans, application scanning and Gatekeeper classification, macOS update parsing, and security checks (statuses, evidence, remediation links, change detection, launchd/TCC/system-extension parsing) behind a mockable command runner |
+| [`SystemMetricsCore`](../Sources/SystemMetricsCore) | Resource/system-health parsing, continuous sampling policy, PID-safe history/rates and inspection, network destination grouping and interface addresses, system details with CPU clusters and kernel limits, HID/SMC sensor and fan decoding, PowerLog battery-history analysis, bounded project discovery, and private SQLite storage |
+| [`StartupCore`](../Sources/StartupCore) | Startup inventory, protected-service policy, command planning, reversible cron/login changes, backups, and the persistence watch inventory, diff, signature/quarantine/location enrichment, and private store |
+| [`BaselineCore`](../Sources/BaselineCore) | Machine baseline model, drift comparison, JSON import/export validation, Markdown reports, daily golden scheduling, and the private baseline library |
 
 [`KillSwitch`](../Sources/KillSwitch) contains the GUI and basename-dispatched
 headless CLI. [`KillSwitchUpdateHelper`](../Sources/KillSwitchUpdateHelper)
@@ -307,6 +308,7 @@ swift run SystemMetricsChecks
 swift run ScreenTimeCoreChecks
 swift run SoftwareInventoryCoreChecks
 swift run StartupCoreChecks
+swift run BaselineCoreChecks
 ```
 
 Use the smallest relevant target while iterating. Tests use synthetic processes,
@@ -321,7 +323,16 @@ crontab executable to exercise staging, hashes, installation, and cleanup.
 Isolated launch-directory fixtures cover updater placeholders, configuration
 plists, read-only links, duplicate labels per domain, and source revalidation.
 They never change live startup entries, request administrator access, or control
-a desktop application.
+a desktop application. Persistence-watch checks build temporary launch folders,
+use a synthetic code-signature inspector and quarantine reader, and verify that
+touched timestamps and unreadable folders do not produce false changes.
+Baseline checks compare synthetic baselines, round-trip JSON, reject malformed
+imports, render Markdown, and use a temporary library folder.
+Security checks feed synthetic `launchctl`, `profiles`, `csrutil`, and
+`systemextensionsctl` output and synthetic preference files through the mock
+runner. System-metric checks decode synthetic SMC values, analyze synthetic
+battery samples, and query a synthetic PowerLog SQLite database; they do not
+open the SMC or read the real PowerLog.
 Maintenance checks build a synthetic home and temporary Git repositories and
 script `lsof`, `hdiutil`, `gh`, `ps`, and `osascript`; they never touch real
 sessions, worktrees, disk images, caches, or the Trash.
