@@ -198,6 +198,11 @@ public struct SystemExtensionRecord: Equatable, Sendable {
 public struct PrivacyGrant: Equatable, Sendable {
     public let service: String
     public let client: String
+
+    public init(service: String, client: String) {
+        self.service = service
+        self.client = client
+    }
 }
 
 public enum SecurityPostureParser {
