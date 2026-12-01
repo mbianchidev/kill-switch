@@ -30,7 +30,7 @@ jobs:
     name: Paired footprint (pull request)
     if: github.event_name == 'pull_request'
     # Set the FOOTPRINT_RUNNER repository variable to use a dedicated, controlled macOS runner.
-    runs-on: ${{ vars.FOOTPRINT_RUNNER || 'macos-15' }}
+    runs-on: ${{ vars.FOOTPRINT_RUNNER || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -67,7 +67,7 @@ jobs:
   recurring:
     name: Footprint (${{ matrix.suite }})
     if: github.event_name != 'pull_request'
-    runs-on: ${{ vars.FOOTPRINT_RUNNER || 'macos-15' }}
+    runs-on: ${{ vars.FOOTPRINT_RUNNER || 'macos-26' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false

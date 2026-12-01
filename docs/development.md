@@ -531,62 +531,38 @@ the exact `ps` command line, which rejects reused PIDs and rewritten titles.
 
 ### Measure isolated UI footprint
 
-Build a separate release probe; the compile-time entry point is absent from
-normal app and package builds:
+CPU/RAM measurement, scenarios, budgets, and the baseline procedure are in
+[performance baselines](performance.md). One command builds the isolated
+release probe (the compile-time entry point is absent from normal app and
+package builds), measures, and checks the reviewed budgets:
+
+```bash
+bash scripts/benchmark-footprint.sh --suite pull-request --reference origin/main
+```
+
+To build the probe directly:
 
 ```bash
 swift build -c release --scratch-path .build/performance \
   -Xswiftc -DKILLSWITCH_PERFORMANCE_PROBE --product KillSwitch
 PROBE="$(swift build -c release --scratch-path .build/performance \
   -Xswiftc -DKILLSWITCH_PERFORMANCE_PROBE --show-bin-path)/KillSwitch"
-swift scripts/measure-footprint.swift "$PROBE" .build/footprint.json \
-  30 3 1000 "$(git rev-parse HEAD)"
 ```
 
-This runs five scenarios with synthetic process rows and 51 six-second history
-samples. The dashboard includes the navigation shell; CPU, Memory, and Energy
-render their resource views directly. AppKit renders offscreen without opening,
-activating, or controlling a desktop window. No real collectors, user history,
-cleanup, updates, startup changes, or privileged diagnostics run.
 Content-based scenarios use an isolated cleanup preference suite reset to fixed
 defaults, without production cleanup settings or legacy migration. The suite is
-removed on exit. Historical comparison reports predate this isolation and remain
-shared-workstation evidence, not controlled latest-head benchmarks.
-The harness checks the compile-time probe identity in the executable before
-launching it; a normal or older unmarked app is refused without execution.
-Probe commands require `--performance-probe`, which production apps reject
-before any GUI/services start. Package verification checks that rejection
-support is present before running probe arguments against a copied app.
+removed on exit. The harness checks the compile-time probe identity in the
+executable before launching it; a normal or older unmarked app is refused
+without execution. Probe commands require `--performance-probe`, which
+production apps reject before any GUI/services start. Package verification
+checks that rejection support is present before running probe arguments
+against a copied app.
 
 Energy fixtures populate and prune the same session chart read by the real
 Energy page. The isolated interface checks assert both the retained point count
 and reported power total so a blank/startup chart cannot stand in for that
 rendering workload.
 
-The external harness reads kernel CPU time, resident memory, and physical
-footprint every 100 ms. CPU uses one-core normalization: 100% is one logical
-CPU core, not the whole machine. It excludes the first two seconds for average
-and p95 CPU, and reports median memory from the final third of the run.
-Probe duration, sampling cadence, measurement intervals, and the runner deadline
-use a continuous monotonic clock; wall-clock corrections do not alter CPU-rate
-denominators or extend a run. Wall-clock dates remain only in synthetic history
-timestamps.
-Peak RSS includes `wait4`'s maximum; peak physical footprint is an observed
-peak, not the lifetime kernel peak. `wait4` CPU includes waited child processes;
-the synthetic scenarios launch none.
-
-CPU fields from `proc_pid_rusage` are Mach ticks, converted using the native
-timebase before seconds/percentages are calculated. Reports record that
-numerator and denominator. On Apple Silicon a non-1:1 ratio makes treating
-ticks as nanoseconds substantially understate CPU. Historical reports without
-this conversion must be recalibrated from their retained samples or replaced;
-`wait4` CPU values already use seconds and must not be scaled.
-
-The probe also accepts `system`, `battery`, `thermal`, `connections`, `files`,
-`servers`, `inspector`, and `navigation`. Append a comma-separated scenario list
-after the revision in the measurement command to select them. Inspection
-scenarios use 1,000 synthetic file/listener records; `PROCESSES` controls resource
-rows. Navigation cycles through ten safe pages without entering Dev cleanup.
 Run the deterministic native-state checks directly:
 
 ```bash
@@ -617,18 +593,9 @@ without identifiers, UI interaction, or privileged diagnostics; it is not a
 synthetic measurement scenario.
 
 The probe drains an autorelease pool around drawing and each event-loop pass,
-matching AppKit's normal event behavior. When comparing reports, use the same
-probe implementation on both revisions; older unpooled reports include
-autoreleased rendering overhead and must not be treated as a long-run app
-baseline. Navigation is useful for detecting retained rendering trees, but a
-short synthetic run is not proof of long-run live-collector memory stability.
-
-Retain reports outside Git and compare identical durations, counts, hardware,
-OS, toolchain, and build settings over multiple runs. These probes complement
-`SystemMetricsChecks --memory-stress`; they do not measure interactive
-VoiceOver behavior, live-collector overhead, a full 24-hour database, or
-extended-run growth. They are not the controlled-environment recurring
-performance baseline requested in [#37](https://github.com/mbianchidev/kill-switch/issues/37).
+matching AppKit's normal event behavior. These probes complement
+`SystemMetricsChecks --memory-stress`; see
+[coverage and limits](performance.md#coverage-and-limits).
 
 ## Build and verify the app and DMG
 

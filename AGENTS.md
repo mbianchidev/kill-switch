@@ -37,6 +37,7 @@ swift run StartupCoreChecks
 swift run BaselineCoreChecks
 bash scripts/package-macos.sh
 bash scripts/check-macos-package.sh
+bash scripts/benchmark-footprint.sh --suite pull-request --reference origin/main
 ```
 
 Use the smallest relevant checks for a change. No separate formatter/linter is
@@ -70,6 +71,9 @@ workaround are covered in [troubleshooting](docs/troubleshooting.md#source-build
   authorization. Never use real customer/person data as a fixture.
 - Surface operation failures clearly; preserve resource cleanup and error
   reporting. Do not replace unavailable metrics with invented values.
+- Measure CPU/RAM only with the isolated probe and `scripts/benchmark-footprint.sh`
+  ([performance baselines](docs/performance.md)). Never raise a reviewed budget
+  to accept a regression, and never disable features or reduce sampling to pass.
 - Keep activity sampling shared across views, preserve process-lifetime
   identities, and test history/inspection with synthetic data. Startup checks
   must use mock runners, never live service, login-item, or crontab changes.
