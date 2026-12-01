@@ -689,15 +689,15 @@
   ],
   "paired": {
     "absoluteTolerance": {
-      "appAverageCPUPercent": 0.5,
-      "appP95CPUPercent": 2,
+      "appAverageCPUPercent": 2.0,
+      "appP95CPUPercent": 8.0,
       "collectorAverageCPUPercent": 0.5,
-      "combinedLifetimeCPUPercent": 0.75,
+      "combinedLifetimeCPUPercent": 2.0,
       "steadyFootprintBytes": 8388608
     },
     "relativeTolerance": 0.25
   },
   "procedure": "docs/performance.md#update-the-reviewed-baseline",
-  "rationale": "First CI measurements of 9f054d8/2fcb960 on GitHub-hosted macos-26.",
+  "rationale": "First CI measurements of 9f054d8/2fcb960 on GitHub-hosted macos-26. Paired floors sit just above the largest paired difference between equivalent code on hosted macos-26 (6 comparisons, PR runs 46678884947 x2 and 46700390664): average CPU 1.77 pp, p95 7.16 pp.",
   "schemaVersion": 1
 }
