@@ -44,7 +44,8 @@ enum PerformanceProbe {
         guard (3...5).contains(arguments.count),
               ["background", "dashboard", "cpu", "memory", "energy", "system", "battery", "thermal",
                "connections", "files", "servers", "inspector", "navigation", "cleanup-settings",
-               "folder-alerts", "homebrew", "applications", "security", "maintenance", "storage-menu"].contains(arguments[0]),
+               "folder-alerts", "homebrew", "applications", "security", "persistence", "baselines", "maintenance",
+               "storage-menu"].contains(arguments[0]),
               let duration = Double(arguments[1]), (3...600).contains(duration),
               let count = Int(arguments[2]), (1...5_000).contains(count) else {
             fputs("Usage: KillSwitch --performance-probe SCENARIO SECONDS(3...600) PROCESSES(1...5000) [OFFSCREEN.png [WIDTHxHEIGHT]]; or --performance-probe --interface-checks\n", stderr)
@@ -138,8 +139,18 @@ enum PerformanceProbe {
                 case "system":
                     SystemDetailsMonitor.shared.publishPerformanceFixture()
                     page = .system
-                case "battery": page = .battery
-                case "thermal": page = .thermal
+                case "battery":
+                    BatteryHistoryMonitor.shared.publishPerformanceFixture()
+                    page = .battery
+                case "thermal":
+                    ThermalSensorMonitor.shared.publishPerformanceFixture()
+                    page = .thermal
+                case "persistence":
+                    PersistenceMonitor.shared.publishPerformanceFixture()
+                    page = .persistence
+                case "baselines":
+                    BaselineMonitor.shared.publishPerformanceFixture()
+                    page = .baselines
                 case "connections": page = .connections
                 case "files": page = .openFiles
                 case "servers": page = .devServers

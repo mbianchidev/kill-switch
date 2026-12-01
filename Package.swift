@@ -42,13 +42,17 @@ let package = Package(
         ),
         .target(
             name: "SoftwareInventoryCore",
-            dependencies: ["InstallCore"],
+            dependencies: ["CSQLite", "InstallCore"],
             path: "Sources/SoftwareInventoryCore"
         ),
         .target(
             name: "MaintenanceCore",
             dependencies: ["SoftwareInventoryCore"],
             path: "Sources/MaintenanceCore"
+        ),
+        .target(
+            name: "BaselineCore",
+            path: "Sources/BaselineCore"
         ),
         .target(
             name: "StartupCore",
@@ -58,6 +62,7 @@ let package = Package(
         .executableTarget(
             name: "KillSwitch",
             dependencies: [
+                "BaselineCore",
                 "DiskCleanupCore",
                 "DevCleanupCore",
                 "InstallCore",
@@ -93,7 +98,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "SystemMetricsChecks",
-            dependencies: ["InstallCore", "SystemMetricsCore", "TableQueryCore"],
+            dependencies: ["CSQLite", "InstallCore", "SystemMetricsCore", "TableQueryCore"],
             path: "Tests/SystemMetricsChecks"
         ),
         .executableTarget(
@@ -110,6 +115,11 @@ let package = Package(
             name: "SoftwareInventoryCoreChecks",
             dependencies: ["SoftwareInventoryCore"],
             path: "Tests/SoftwareInventoryCoreChecks"
+        ),
+        .executableTarget(
+            name: "BaselineCoreChecks",
+            dependencies: ["BaselineCore"],
+            path: "Tests/BaselineCoreChecks"
         ),
         .executableTarget(
             name: "StartupCoreChecks",

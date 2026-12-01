@@ -44,8 +44,11 @@ jobs:
             -Xswiftc -DKILLSWITCH_PERFORMANCE_PROBE --show-bin-path)/KillSwitch"
           "$PROBE" --performance-probe --interface-checks
 
-      - name: Test startup controls and safety
+      - name: Test startup controls, safety, and persistence watch
         run: swift run StartupCoreChecks
+
+      - name: Test machine baselines and drift reports
+        run: swift run BaselineCoreChecks
 
       - name: Test screen time tracking
         run: swift run ScreenTimeCoreChecks

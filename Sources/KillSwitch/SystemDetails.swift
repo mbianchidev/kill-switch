@@ -36,6 +36,8 @@ struct SystemDetailsSnapshot: Equatable {
     var hardware: SystemProfilerHardware?
     var identity: SystemIdentity?
     var volumes: [SystemVolume] = []
+    var processor: SystemProcessorDetails?
+    var kernel: SystemKernelDetails?
     var warnings: [String] = []
     var date = Date()
 }
@@ -72,6 +74,8 @@ final class SystemDetailsMonitor: ObservableObject {
             snapshot.identity = identity
             snapshot.warnings += identity.warnings
             snapshot.volumes = SystemDetailsReader.volumes()
+            snapshot.processor = SystemDetailsReader.processor()
+            snapshot.kernel = SystemDetailsReader.kernel()
             snapshot.date = Date()
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -100,7 +104,17 @@ extension SystemDetailsMonitor {
                 hardwareUUID: "00000000-0000-0000-0000-000000000001", warnings: []
             ),
             volumes: [SystemVolume(name: "Synthetic HD", path: "/", format: "APFS", totalBytes: 1_000_000_000_000,
-                                   availableBytes: 400_000_000_000, isInternal: true, isRemovable: false)]
+                                   availableBytes: 400_000_000_000, isInternal: true, isRemovable: false)],
+            processor: SystemProcessorDetails(
+                clusters: [SystemCPUCluster(level: 0, name: "Performance", physicalCores: 4, logicalCores: 4,
+                                            l1InstructionCache: 196_608, l1DataCache: 131_072, l2Cache: 12_582_912, coresPerL2: 4)],
+                l3Cache: nil, cacheLineSize: 128, pageSize: 16_384, physicalMemory: 17_179_869_184
+            ),
+            kernel: SystemKernelDetails(
+                productVersion: "99.0.0", build: "99A001", kernelVersion: "Synthetic kernel", maximumProcesses: 4_000,
+                maximumProcessesPerUser: 2_666, maximumFiles: 245_760, maximumFilesPerProcess: 122_880,
+                maximumVnodes: 263_168, maximumArgumentBytes: 1_048_576
+            )
         )
     }
 }
@@ -150,11 +164,39 @@ struct SystemDetailsCard: View {
         let identity = snapshot.identity
         row("Model name", [hardware?.modelName, hardware?.modelIdentifier].compactMap { $0 }.joined(separator: " · "))
         row("Model number", hardware?.modelNumber)
+        row("Chip", hardware?.chip)
+        row("System firmware", hardware?.firmwareVersion)
+        row("OS loader", hardware?.osLoaderVersion)
         row("Computer name", identity?.computerName)
         row("Local hostname", identity?.localHostName)
         row("Booted", identity?.bootTime.map { $0.formatted(date: .abbreviated, time: .shortened) })
         identifierRow("Serial number", identity?.serialNumber)
         identifierRow("Hardware UUID", identity?.hardwareUUID)
+        if let processor = snapshot.processor {
+            Divider()
+            Text("Processor and memory").font(.system(size: 12, weight: .semibold))
+            row("Cores", hardware?.processorSummary.map(Self.processorSummary))
+            ForEach(processor.clusters) { cluster in
+                row("\(cluster.name) cluster", Self.cluster(cluster))
+            }
+            row("L3 cache", processor.l3Cache.map(Self.bytes))
+            row("Cache line / page size", [processor.cacheLineSize.map { "\($0) B" }, processor.pageSize.map(Self.bytes)]
+                .compactMap { $0 }.joined(separator: " / "))
+            row("Physical memory", processor.physicalMemory.map(formatBytes))
+            if let graphics = hardware?.graphics, !graphics.isEmpty {
+                row("Graphics", graphics.joined(separator: "; "))
+            }
+        }
+        if let kernel = snapshot.kernel {
+            Divider()
+            Text("Software and kernel limits").font(.system(size: 12, weight: .semibold))
+            row("macOS", [kernel.productVersion, kernel.build.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "))
+            row("Kernel", kernel.kernelVersion)
+            row("Max processes / per user", Self.pair(kernel.maximumProcesses, kernel.maximumProcessesPerUser))
+            row("Max open files / per process", Self.pair(kernel.maximumFiles, kernel.maximumFilesPerProcess))
+            row("Max vnodes", kernel.maximumVnodes.map(String.init))
+            row("Max argument size", kernel.maximumArgumentBytes.map(Self.bytes))
+        }
         Divider()
         Text("Storage").font(.system(size: 12, weight: .semibold))
         if snapshot.volumes.isEmpty {
@@ -222,9 +264,40 @@ struct SystemDetailsCard: View {
                 .width(min: 56, ideal: 75)
             }
         }
-        Text("Read \(snapshot.date.formatted(date: .omitted, time: .standard)) from system_profiler, IOKit, and volume information. The serial number and hardware UUID identify this Mac; they stay hidden until you show them and are never stored.")
+        Text("Read \(snapshot.date.formatted(date: .omitted, time: .standard)) from system_profiler, sysctl, IOKit, and volume information. The serial number and hardware UUID identify this Mac; they stay hidden until you show them and are never stored.")
             .font(.system(size: 11))
             .foregroundColor(.secondary)
+    }
+
+    static func processorSummary(_ value: String) -> String {
+        // system_profiler reports `proc total:performance:efficiency`.
+        let parts = value.replacingOccurrences(of: "proc ", with: "").split(separator: ":").map(String.init)
+        guard parts.count == 3 else { return value }
+        return "\(parts[0]) total: \(parts[1]) performance, \(parts[2]) efficiency"
+    }
+
+    static func cluster(_ cluster: SystemCPUCluster) -> String {
+        var parts: [String] = []
+        if let physical = cluster.physicalCores {
+            parts.append(cluster.logicalCores.map { $0 == physical ? "\(physical) cores" : "\(physical) cores / \($0) threads" }
+                         ?? "\(physical) cores")
+        }
+        if let l1i = cluster.l1InstructionCache, let l1d = cluster.l1DataCache {
+            parts.append("L1 \(bytes(l1i)) I + \(bytes(l1d)) D")
+        }
+        if let l2 = cluster.l2Cache {
+            parts.append("L2 \(bytes(l2))" + (cluster.coresPerL2.map { " per \($0) cores" } ?? ""))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    static func bytes(_ value: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .memory)
+    }
+
+    static func pair(_ first: Int?, _ second: Int?) -> String? {
+        guard first != nil || second != nil else { return nil }
+        return "\(first.map(String.init) ?? "Unavailable") / \(second.map(String.init) ?? "Unavailable")"
     }
 
     private func row(_ label: String, _ value: String?) -> some View {

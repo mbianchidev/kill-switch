@@ -49,17 +49,19 @@ struct SystemHealthTab: View {
                         .textSelection(.enabled)
                 }
                 switch page {
-                case .battery: batteryCard
-                case .thermal: thermalCard
+                case .battery:
+                    batteryCard
+                    BatteryHistorySection(monitor: BatteryHistoryMonitor.shared)
+                case .thermal:
+                    thermalCard
+                    ThermalSensorsSection(monitor: ThermalSensorMonitor.shared)
                 default:
                     hardwareCard
                     SystemDetailsCard(monitor: SystemDetailsMonitor.shared, tableStates: tableStates)
                     runtimeCard
                     thermalCard
                 }
-                Text(page == .system
-                     ? "Public macOS counters. Automatic health refreshes run at most every 30 seconds while this page or the dashboard is visible. Refresh reads on demand. No administrator access or private sensor interfaces. System details are read when this page opens."
-                     : "Public macOS counters. Automatic health refreshes run at most every 30 seconds while this page or the dashboard is visible. Refresh reads on demand. No administrator access, private sensor interfaces, serial numbers, or hardware UUIDs.")
+                Text(footer)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
@@ -67,6 +69,17 @@ struct SystemHealthTab: View {
         }
         .background(Theme.background)
         .systemHealthSampling(monitor)
+    }
+
+    private var footer: String {
+        switch page {
+        case .system:
+            return "Public macOS counters. Automatic health refreshes run at most every 30 seconds while this page or the dashboard is visible. Refresh reads on demand. No administrator access or private sensor interfaces. System details are read when this page opens."
+        case .thermal:
+            return "Thermal pressure uses public macOS counters and refreshes at most every 30 seconds. Sensor temperatures and fan speeds come from undocumented, read-only IOKit HID and SMC interfaces; KillSwitch never writes to them and shows them as unavailable when macOS does not answer. No administrator access."
+        default:
+            return "Public macOS counters. Automatic health refreshes run at most every 30 seconds while this page or the dashboard is visible. Refresh reads on demand. Battery history is read from macOS PowerLog when this page opens and is not copied into KillSwitch's history. No administrator access, serial numbers, or hardware UUIDs."
+        }
     }
 
     private var hardwareCard: some View {
@@ -116,6 +129,12 @@ struct SystemHealthTab: View {
                 healthRow("Power source", monitor.snapshot?.powerSource.rawValue ?? "N/A")
                 healthRow("Condition reported by macOS", battery.condition ?? "N/A")
                 healthRow("Cycle count", battery.cycleCount.map(String.init) ?? "N/A")
+                let details = monitor.snapshot?.batteryDetails
+                healthRow("Health (full charge vs design)", details?.healthPercent.map { "\($0)%" } ?? "N/A")
+                healthRow("Full-charge / design capacity", details.flatMap { details in
+                    details.fullChargeCapacitymAh.flatMap { full in details.designCapacitymAh.map { "\(full) / \($0) mAh" } }
+                } ?? "N/A")
+                healthRow("Battery temperature", details?.temperatureCelsius.map { String(format: "%.1f °C", $0) } ?? "N/A")
                 healthRow("Time to empty", battery.minutesToEmpty.map { "\($0) min" } ?? "N/A")
                 healthRow("Time to full charge", battery.minutesToFull.map { "\($0) min" } ?? "N/A")
                 healthRow("Low Power Mode", monitor.snapshot.map { $0.lowPowerMode ? "On" : "Off" } ?? "N/A")

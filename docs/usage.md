@@ -230,27 +230,53 @@ Awake time since restart is `ProcessInfo.systemUptime` and excludes sleep; it
 is not presented as total elapsed time since boot.
 
 **System details** on the System page adds the model name and identifier, model
-number, computer name, local hostname, boot time, serial number, hardware UUID,
-every visible storage volume with available and total space, and online
-displays with resolution. They are read with `system_profiler`, IOKit, and
-volume information when the page opens; use its refresh button to read them
-again. The serial number and hardware UUID identify your Mac, so they stay
+number, chip, system firmware and OS loader versions, computer name, local
+hostname, boot time, serial number, hardware UUID, every visible storage volume
+with available and total space, and online displays with resolution. A
+**Processor and memory** section lists performance and efficiency clusters with
+their core counts and L1/L2 caches, the L3 cache where present, cache line and
+page size, physical memory, and graphics. **Software and kernel limits** lists the
+macOS version and build, the kernel version, and the kernel's process, open-file,
+vnode, and argument-size limits. They are read with `system_profiler`, `sysctl`,
+IOKit, and volume information when the page opens; use its refresh button to read
+them again. The serial number and hardware UUID identify your Mac, so they stay
 masked until you choose **Show**; **Copy** places one on the clipboard. They are
 never stored.
 
 **Battery** shows charge, charging state, power source, reported condition,
-cycle count, applicable time estimates, and Low Power Mode when macOS exposes
-them. A desktop's verified lack of an internal battery is distinct from a
-failed read or an attached UPS. Missing counters remain N/A.
+cycle count, health (full-charge capacity as a share of design capacity), the
+full-charge and design capacities, battery temperature, applicable time
+estimates, and Low Power Mode when macOS exposes them. A desktop's verified lack
+of an internal battery is distinct from a failed read or an attached UPS.
+Missing counters remain N/A.
+
+**Battery history** reads macOS PowerLog for the last 24 hours, 7 days, or 30
+days: a charge-level chart, average and lowest charge, time on battery and on
+power, charging sessions (with the typical plug-in and unplug levels), time near
+full (95% or more), drain per hour on battery, screen-on time, and battery
+temperature. PowerLog is copied to a private temporary folder, read there, and
+deleted; KillSwitch does not change it or keep its own copy. Gaps longer than 90
+minutes are periods when the Mac was asleep or off and are not attributed to any
+state. macOS protects PowerLog on some versions: when access is denied, the page
+says so and links to **Full Disk Access** in System Settings. Screen-on time is
+shown only when PowerLog recorded screen state. History is read when the page
+opens (at most every five minutes) or on **Refresh**.
 
 **Thermal** shows macOS's Normal, Warm, High, or Critical thermal-pressure
-assessment with a textual explanation. These states are not temperatures;
-KillSwitch does not invent sensor readings or fan speeds.
+assessment with a textual explanation, plus the hottest sensor, the average of
+all readable sensors, every hardware temperature sensor as a horizontal bar, and
+each fan's speed relative to its reported maximum. Thermal pressure is not a
+temperature. Sensor temperatures come from the IOKit HID event system (or SMC
+keys on Intel Macs) and fan speeds from the System Management Controller. Both
+are undocumented, read-only interfaces: KillSwitch never writes to them, omits
+unpopulated sensors instead of showing zero, and shows a clear unavailable
+message when macOS does not answer. Sensors and fans are read every five seconds
+only while the Thermal page is visible.
 
 One shared health monitor uses supported public interfaces at most every thirty
-seconds while one of these pages or Dashboard is visible. No privileged helper,
-temperature sensor, or additional background recording is involved. Health
-details are live, not persisted.
+seconds while one of these pages or Dashboard is visible. No privileged helper or
+additional background recording is involved. Health details, sensors, and
+battery history are live, not persisted.
 
 ## Startup
 
@@ -638,12 +664,28 @@ again. The page is read-only; **Reveal in Finder** shows an app.
 
 **Security** under **Your Mac** reads, without administrator access:
 
-- **Protections:** FileVault, the firewall and its stealth mode, Gatekeeper,
-  System Integrity Protection, the active XProtect definitions version (from
-  `xprotect version` on macOS 15 and later, otherwise the XProtect bundle), and whether
-  security responses install automatically. A protection that is off is
-  highlighted; stealth mode is informational. An unrecognized or failed read is
-  shown as Unknown with the raw output, never assumed.
+- **Protections:** offline checks grouped by system integrity, encryption,
+  network exposure, device management, accounts, privacy grants, persistence,
+  and updates. Each check is **Passed**, **Failed**, **Warning** (a feature that
+  widens exposure is on), **Info** (context only), or **Unknown**, with the
+  result, the **Evidence** it was derived from, a remediation note, and an
+  **Open settings** link where System Settings has one. Checks: FileVault, the
+  firewall and its stealth mode, Gatekeeper, System Integrity Protection, the
+  Authenticated Root Volume, the active XProtect definitions version (from
+  `xprotect version` on macOS 15 and later, otherwise the XProtect bundle),
+  automatic security responses and update checks, MDM enrollment, system
+  extensions, the guest account, automatic login, login/logout hooks, Remote
+  Login (SSH), Screen Sharing, Remote Apple Events, Internet Sharing, privacy
+  grants (Full Disk Access, Screen Recording, Accessibility, Input Monitoring),
+  and third-party launch agents and daemons. Network services are read from
+  launchd overrides and their service definitions; privacy grants need Full Disk
+  Access to read the TCC database and are otherwise Unknown with that reason. An
+  unrecognized or failed read is Unknown with its explanation, never assumed.
+  KillSwitch never changes these settings.
+- **Schedule and changes:** checks run every six hours by default while
+  KillSwitch is open (also hourly, every 12 or 24 hours, or manually only). A
+  status that differs from the previous run is listed under **Changed since the
+  previous check** and logged; the first run reports no changes.
 - **macOS updates:** opening the page lists the updates found by macOS's most
   recent Software Update scan (`softwareupdate --list --no-scan`). **Scan now**
   contacts Apple and can take minutes. Security responses, updates within your
@@ -653,6 +695,56 @@ again. The page is read-only; **Reveal in Finder** shows an app.
   System Settings to install them; KillSwitch does not install macOS updates.
 - **Homebrew packages:** every outdated package, because Homebrew does not label
   which upgrades fix vulnerabilities. Upgrade them from the Homebrew page.
+
+## Persistence watch
+
+**Persistence watch** keeps an inventory of the folders where software installs
+things that start automatically or run with privileges: user and system launch
+agents, launch daemons, privileged helper tools, legacy startup items,
+authorization plug-ins, scripting additions, kernel extensions, and periodic
+scripts. Files are fingerprinted with SHA-256 (bundles by their file listing).
+While KillSwitch is open the folders are watched for changes and rescanned every
+15 minutes; each item that is added, removed, or modified (content, launched
+program, owner, permissions, or link) is recorded. A touched timestamp alone is
+not a change, and items in a folder that becomes unreadable are not reported as
+removed.
+
+Each added or modified item is enriched with its launched program's code
+signature and signing team, notarization, quarantine attribute (and the app that
+downloaded it), and location. Unsigned, invalidly signed, un-notarized,
+quarantined, missing, script-interpreter, and unusually located programs (hidden,
+temporary, shared, Downloads, Desktop, or Documents folders) are called out.
+**Verify signatures** checks every current item the same way. The first scan
+records the inventory silently; later changes appear in a banner until marked
+**Reviewed**. The inventory and up to 500 changes from the last 90 days are stored
+privately in `~/Library/Application Support/KillSwitch/Persistence`. Nothing is
+changed, moved, or uploaded; manage what starts automatically on the
+[Startup](#startup) page.
+
+## Baselines
+
+**Baselines** capture this Mac's configuration so later drift can be found:
+macOS, kernel, model, processor, memory, and firmware versions; security check
+statuses; startup items; persistence files and their fingerprints; system
+extensions; TCP listeners owned by this account; applications and versions; and
+Homebrew packages. Home folder paths are written as `~`, and serial numbers and
+hardware UUIDs are never captured.
+
+- **Capture baseline** saves the current state under a name.
+- **Compare** a stored baseline with a fresh capture of this Mac or another
+  stored baseline. The drift report lists added, removed, and changed items per
+  section. A section that could not be captured completely on either side is
+  **Not compared** with the reason, rather than reported as drift.
+  **Save last fresh capture** keeps the state you just compared against.
+- **Import…** reads a baseline JSON exported from KillSwitch on another Mac;
+  **Export JSON** writes one. Drift reports export as **JSON** or **Markdown**.
+- **Golden baseline** marks the reference for this Mac. With **Compare daily**
+  on, KillSwitch captures and compares once a day while it is open, keeps the
+  latest daily report, and shows a banner when it finds drift.
+
+Baselines and settings are stored privately in
+`~/Library/Application Support/KillSwitch/Baselines` and leave the Mac only when
+you export them. Deleting a baseline asks for confirmation first.
 
 ## Screen time
 

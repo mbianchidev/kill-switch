@@ -2,15 +2,93 @@ import SoftwareInventoryCore
 import SwiftUI
 import TableQueryCore
 
-private enum SecurityCheckFields {
-    static let name = TableField<SecurityCheck>.text("protection", title: "Protection", aliases: ["name", "check"]) { $0.title }
-    static let state = TableField<SecurityCheck>.text(
-        "state", title: "State", values: ["On", "Off", "Unknown"], searchable: false
-    ) { $0.state.rawValue }
-    static let detail = TableField<SecurityCheck>.text("detail", title: "Detail") { $0.detail }
-    static let attention = TableField<SecurityCheck>.boolean("attention", title: "Needs attention") { $0.needsAttention }
-    static let recommended = TableField<SecurityCheck>.boolean("recommended", title: "Recommended on") { $0.recommendedOn }
-    static let all = [name, state, detail, attention, recommended]
+private enum ProtectionFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case attention = "Needs attention"
+    case unknown = "Unknown"
+    case passed = "Passed"
+    var id: Self { self }
+
+    func includes(_ check: SecurityCheck) -> Bool {
+        switch self {
+        case .all: return true
+        case .attention: return check.needsAttention
+        case .unknown: return check.status == .unknown
+        case .passed: return check.status == .passed || check.status == .info
+        }
+    }
+}
+
+/// One protection with its status, result, evidence, and remediation.
+struct SecurityCheckCard: View {
+    let check: SecurityCheck
+    let open: (SecurityRemediation) -> Void
+    @State private var showEvidence = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: Self.icon(for: check.status))
+                    .foregroundColor(Self.color(for: check.status))
+                    .accessibilityHidden(true)
+                Text(check.title).font(.system(size: 12, weight: .semibold))
+                Spacer()
+                StatusBadge(title: check.status.rawValue, color: Self.color(for: check.status))
+            }
+            Text(check.detail)
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.8))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup(isExpanded: $showEvidence) {
+                Text(check.evidence)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(.secondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                Text("Evidence").font(.system(size: 10)).foregroundColor(.secondary)
+            }
+            if let remediation = check.remediation, check.status != .passed {
+                Text(remediation.summary)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !remediation.settingsURLs.isEmpty {
+                    Button("Open settings") { open(remediation) }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11))
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.raisedPanel))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(check.needsAttention ? Self.color(for: check.status).opacity(0.6) : Theme.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(check.title): \(check.status.rawValue)")
+    }
+
+    static func color(for status: SecurityCheckStatus) -> Color {
+        switch status {
+        case .passed: return .green
+        case .failed: return .red
+        case .warning: return .orange
+        case .info: return Theme.cpuUser
+        case .unknown: return .secondary
+        }
+    }
+
+    static func icon(for status: SecurityCheckStatus) -> String {
+        switch status {
+        case .passed: return "checkmark.shield.fill"
+        case .failed: return "xmark.shield.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .info: return "info.circle.fill"
+        case .unknown: return "questionmark.circle"
+        }
+    }
 }
 
 private enum SoftwareUpdateFields {
@@ -67,10 +145,11 @@ struct SecurityTab: View {
     @Environment(\.navigatePage) private var navigate
     // Retained without observing; only the tables observe it.
     @State private var tableStates = TableStateStore()
+    @State private var protectionFilter = ProtectionFilter.all
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(page: .security, subtitle: "macOS protections, available security updates, and outdated Homebrew packages.") {
+            PageHeader(page: .security, subtitle: "Offline checks of macOS protections with evidence, available security updates, and outdated Homebrew packages.") {
                 Button { refresh() } label: { Image(systemName: "arrow.clockwise") }
                     .disabled(monitor.isCheckingPosture || monitor.isListingUpdates || !allowsOperations)
                     .help("Check protections and list updates again")
@@ -114,37 +193,97 @@ struct SecurityTab: View {
     }
 
     private var protectionsCard: some View {
-        securityCard("Protections", icon: "shield.lefthalf.filled", trailing: monitor.isCheckingPosture ? "Checking…" : nil) {
-            if monitor.checks.isEmpty {
+        let checks = monitor.checks
+        let passed = checks.filter { $0.status == .passed }.count
+        let scored = checks.filter { $0.status != .info }.count
+        return securityCard("Protections", icon: "shield.lefthalf.filled", trailing: monitor.isCheckingPosture ? "Checking…" : nil) {
+            if checks.isEmpty {
                 Text(monitor.isCheckingPosture ? "Reading macOS protections…" : "Protections have not been checked yet.")
                     .foregroundColor(.secondary)
-            }
-            if !monitor.checks.isEmpty {
-                EmbeddedDataTable(
-                    monitor.checks, fields: SecurityCheckFields.all,
-                    sortedBy: TableComparator(field: SecurityCheckFields.attention, order: .reverse),
-                    state: tableStates, key: "protections",
-                    identity: { $0.id.rawValue }, prompt: "Search protections, or state = Off"
-                ) {
-                    TableColumn("Protection", sortUsing: TableComparator(field: SecurityCheckFields.name)) { check in
-                        Label {
-                            Text(check.title).font(.system(size: 12, weight: .medium))
-                        } icon: {
-                            Image(systemName: icon(for: check)).foregroundColor(color(for: check))
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 18) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(passed)").font(.system(size: 30, weight: .semibold, design: .rounded))
+                        Text("of \(scored) passed").font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    countBadge(.warning, checks)
+                    countBadge(.failed, checks)
+                    countBadge(.unknown, checks)
+                    countBadge(.info, checks)
+                    Spacer()
+                }
+                HStack(spacing: 10) {
+                    Picker("Show", selection: $protectionFilter) {
+                        ForEach(ProtectionFilter.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 320)
+                    Spacer()
+                    Picker("Check every", selection: $monitor.scheduleHours) {
+                        ForEach(SecurityMonitor.scheduleOptions, id: \.self) { hours in
+                            Text(hours == 0 ? "Manually only" : hours == 1 ? "Every hour" : "Every \(hours) hours").tag(hours)
                         }
                     }
-                    .width(min: 140, ideal: 200)
-                    TableColumn("State", sortUsing: TableComparator(field: SecurityCheckFields.state)) { check in
-                        StatusBadge(title: check.state.rawValue, color: color(for: check))
+                    .frame(maxWidth: 220)
+                    .help("Run these read-only checks in the background while KillSwitch is open")
+                }
+                .controlSize(.small)
+                if !monitor.changes.isEmpty { changesList }
+                ForEach(SecurityCheckCategory.allCases, id: \.self) { category in
+                    let rows = checks.filter { $0.category == category && protectionFilter.includes($0) }
+                    if !rows.isEmpty {
+                        Text(category.rawValue)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .padding(.top, 4)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 10, alignment: .top)], spacing: 10) {
+                            ForEach(rows) { check in SecurityCheckCard(check: check, open: monitor.openSettings) }
+                        }
                     }
-                    .width(min: 60, ideal: 80)
-                    TableColumn("Detail", sortUsing: TableComparator(field: SecurityCheckFields.detail)) { check in
-                        Text(check.detail).font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1).help(check.detail)
-                    }
-                    .width(min: 200, ideal: 420)
+                }
+                if let checked = monitor.postureCheckedAt {
+                    Text("Last checked \(checked.formatted(date: .abbreviated, time: .shortened)). Unknown means KillSwitch could not verify the setting; the card explains why.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
                 }
             }
         }
+    }
+
+    private var changesList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Changed since the previous check", systemImage: "clock.arrow.circlepath")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Button("Clear") { monitor.clearChanges() }.controlSize(.small)
+            }
+            ForEach(monitor.changes.prefix(8)) { change in
+                HStack(spacing: 8) {
+                    Image(systemName: change.isRegression ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
+                        .foregroundColor(change.isRegression ? .orange : .green)
+                        .accessibilityHidden(true)
+                    Text("\(change.title): \(change.from.rawValue) → \(change.to.rawValue)").font(.system(size: 11))
+                    Spacer()
+                    Text(change.date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.system(size: 10)).foregroundColor(.secondary)
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.08)))
+    }
+
+    private func countBadge(_ status: SecurityCheckStatus, _ checks: [SecurityCheck]) -> some View {
+        let count = checks.filter { $0.status == status }.count
+        return VStack(alignment: .leading, spacing: 1) {
+            Label(status.rawValue, systemImage: SecurityCheckCard.icon(for: status))
+                .font(.system(size: 10))
+                .foregroundColor(SecurityCheckCard.color(for: status))
+            Text("\(count)").font(.system(size: 15, weight: .semibold, design: .rounded))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var updatesCard: some View {
@@ -317,22 +456,6 @@ struct SecurityTab: View {
     /// The update's title with its version, unless the title already includes it.
     static func displayTitle(_ item: SoftwareUpdateItem) -> String {
         item.version.map { item.title.contains($0) ? item.title : "\(item.title) \($0)" } ?? item.title
-    }
-
-    private func color(for check: SecurityCheck) -> Color {
-        switch check.state {
-        case .enabled: return .green
-        case .disabled: return check.recommendedOn ? .orange : .secondary
-        case .unknown: return .secondary
-        }
-    }
-
-    private func icon(for check: SecurityCheck) -> String {
-        switch check.state {
-        case .enabled: return "checkmark.shield.fill"
-        case .disabled: return check.recommendedOn ? "exclamationmark.shield.fill" : "shield"
-        case .unknown: return "questionmark.circle"
-        }
     }
 
     private func securityCard<Content: View>(

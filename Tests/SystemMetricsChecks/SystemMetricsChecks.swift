@@ -28,6 +28,9 @@ struct SystemMetricsChecks {
             checkDeveloperListeners()
             checkNetworkDestinations()
             checkSystemDetails()
+            checkThermalSensors()
+            checkBatteryDetailsAndHistory()
+            checkProcessorAndKernelDetails()
         }
 
         if failures.isEmpty {
