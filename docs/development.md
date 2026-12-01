@@ -601,13 +601,17 @@ The optional PNG is the probe's own unshown window, never a desktop capture.
 explicit synthetic providers/termination results. It is a GUI fixture, not a
 live-cleanup measurement; synthetic cleanup startup rejects a missing injected
 service. The other navigation scenarios still exclude cleanup.
-`folder-alerts`, `homebrew`, `applications`, `security`, `maintenance`, and
-`storage-menu` are also GUI fixtures rather than footprint scenarios;
+`folder-alerts`, `homebrew`, `applications`, `security`, `persistence`,
+`baselines`, `maintenance`, and `storage-menu` are also GUI fixtures rather than
+footprint scenarios;
 `storage-menu` renders the menu's storage row at fixed used shares on light and
 dark backgrounds without reading any capacity. The page fixtures render their pages with
 fictional in-memory data and never measure folders, run `brew`, `spctl`,
 `softwareupdate`, `git`, `gh`, or `hdiutil`, move files, persist, or notify. The `system` scenario also renders
-fictional system details and identifiers.
+fictional system details and identifiers; `battery` and `thermal` render fictional
+PowerLog history, sensors, and fans without opening PowerLog or the SMC; and
+`persistence` and `baselines` render fictional changes and drift without scanning
+or writing the persistence store or baseline library.
 `--performance-probe --native-health-check` separately verifies public native health interfaces
 without identifiers, UI interaction, or privileged diagnostics; it is not a
 synthetic measurement scenario.
