@@ -23,6 +23,14 @@ enum PerformanceProbe {
 
     static func run(arguments: [String]) -> Int32 {
         if arguments == ["--probe-identity"] { print(executableIdentity); return 0 }
+        if arguments == ["--list-scenarios"] { footprintScenarios.forEach { print($0) }; return 0 }
+        if arguments.count == 2, arguments[0] == "--seed-history" {
+            guard let count = Int(arguments[1]), (1...5_000).contains(count) else {
+                fputs("Usage: KillSwitch --performance-probe --seed-history PROCESSES(1...5000)\n", stderr)
+                return 2
+            }
+            return seedHistory(count: count)
+        }
         if arguments == ["--interface-checks"] { return interfaceChecks() }
         if arguments == ["--native-health-check"] {
             do {
@@ -42,16 +50,32 @@ enum PerformanceProbe {
             }
         }
         guard (3...5).contains(arguments.count),
-              ["background", "dashboard", "cpu", "memory", "energy", "system", "battery", "thermal",
-               "connections", "files", "servers", "inspector", "navigation", "cleanup-settings",
-               "folder-alerts", "homebrew", "applications", "security", "persistence", "baselines", "maintenance",
-               "storage-menu"].contains(arguments[0]),
-              let duration = Double(arguments[1]), (3...600).contains(duration),
+              (footprintScenarios + ["cleanup-settings", "folder-alerts", "homebrew", "applications", "security",
+                                     "persistence", "baselines", "maintenance", "storage-menu"]).contains(arguments[0]),
+              let duration = Double(arguments[1]), (3...7_200).contains(duration),
               let count = Int(arguments[2]), (1...5_000).contains(count) else {
-            fputs("Usage: KillSwitch --performance-probe SCENARIO SECONDS(3...600) PROCESSES(1...5000) [OFFSCREEN.png [WIDTHxHEIGHT]]; or --performance-probe --interface-checks\n", stderr)
+            fputs("Usage: KillSwitch --performance-probe SCENARIO SECONDS(3...7200) PROCESSES(1...5000) [OFFSCREEN.png [WIDTHxHEIGHT]]; or --performance-probe --interface-checks | --list-scenarios | --seed-history PROCESSES\n", stderr)
             return 2
         }
         let scenario = arguments[0]
+        let live = liveScenarios.contains(scenario)
+        let hidden = scenario == "hidden" || scenario == "live-background"
+        let injected: InjectedRegression?
+        switch ProcessInfo.processInfo.environment[injectionVariable] {
+        case nil: injected = nil
+        case let value?:
+            guard let regression = InjectedRegression(rawValue: value) else {
+                fputs("\(injectionVariable) must be cpu or memory.\n", stderr)
+                return 2
+            }
+            injected = regression
+            print("KILLSWITCH_PROBE_INJECTED regression=\(value)")
+        }
+        var historyURL: URL?
+        if live {
+            guard let directory = isolatedHistoryDirectory() else { return 2 }
+            historyURL = directory.appendingPathComponent("activity.sqlite")
+        }
         var width = 1_280
         var height = 900
         if arguments.count == 5 {
@@ -73,17 +97,24 @@ enum PerformanceProbe {
         defer { cleanupDefaults.removePersistentDomain(forName: cleanupSuite) }
         let cleanupPreferences = DevCleanupPreferences(defaults: cleanupDefaults)
         cleanupPreferences.resetToDefaults()
-        let monitor = ResourceMonitor()
-        monitor.showAllUsers = true
+        let monitor = ResourceMonitor(historyURL: historyURL)
         SystemHealthMonitor.shared.publishPerformanceFixture()
         PerformanceProbeNavigation.shared.enabled = scenario == "navigation"
         PerformanceProbeNavigation.shared.sidebarWidth = width == 900 ? 245 : 195
-        let now = Date()
-        for index in 0..<51 {
-            monitor.publishPerformanceSample(fixture(
-                date: now.addingTimeInterval(Double(index - 50) * 6), count: count, step: index
-            ))
+        if live {
+            // Live scenarios run the real collectors against an isolated history database.
+            if scenario == "live-history" { monitor.historyRange = .day }
+            monitor.start()
+        } else {
+            monitor.showAllUsers = true
+            let now = Date()
+            for index in 0..<51 {
+                monitor.publishPerformanceSample(fixture(
+                    date: now.addingTimeInterval(Double(index - 50) * 6), count: count, step: index
+                ))
+            }
         }
+        if scenario == "live-energy" { monitor.setMetric(.energy, owner: UUID()) }
         let view: NSHostingView<AnyView>?
         let window: NSWindow?
         var cleanupPreviewMonitor: DevCleanupMonitor?
@@ -93,7 +124,7 @@ enum PerformanceProbe {
             window = nil
         } else {
             let root: AnyView
-            if scenario == "dashboard" || scenario == "navigation" {
+            if ["dashboard", "navigation", "hidden", "live-background", "live-dashboard", "live-history"].contains(scenario) {
                 root = AnyView(ContentView(
                     resourceMonitor: monitor, startsServices: false, cleanupPreferences: cleanupPreferences
                 ))
@@ -103,8 +134,9 @@ enum PerformanceProbe {
                 MaintenanceMonitor.shared.publishPerformanceFixture()
                 root = AnyView(DiskCleanupTab(monitor: DiskCleanupMonitor(), maintenance: MaintenanceMonitor.shared, startsInMaintenance: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity))
-            } else if ["cpu", "memory", "energy"].contains(scenario) {
-                let metric: ResourceMetric = scenario == "memory" ? .memory : scenario == "energy" ? .energy : .cpu
+            } else if ["cpu", "memory", "energy", "live-energy"].contains(scenario) {
+                let metric: ResourceMetric = scenario == "memory" ? .memory
+                    : scenario.hasSuffix("energy") ? .energy : .cpu
                 root = AnyView(ResourcesTab(monitor: monitor, initialMetric: metric))
             } else if scenario == "inspector", let process = monitor.liveActivity?.processes.first?.process {
                 root = AnyView(ProcessDetailSheet(process: process, resourceMonitor: monitor))
@@ -191,6 +223,15 @@ enum PerformanceProbe {
             window?.contentView = nil
             window?.close()
         }
+        let previousVisibility = AppWindowVisibility.isVisible
+        defer { AppWindowVisibility.setVisible(previousVisibility) }
+        if hidden {
+            // Mirror the app delegate's hidden-window broadcast; the retained view tree is never drawn.
+            AppWindowVisibility.setVisible(false)
+            monitor.setWindowVisible(false)
+            NotificationCenter.default.post(name: .killSwitchWindowVisibility, object: false)
+        }
+        var retainedRegression: [Data] = []
         let start = ContinuousClock.now
         let deadline = start.advanced(by: .seconds(duration))
         var nextSample = start
@@ -202,9 +243,22 @@ enum PerformanceProbe {
                                             .devServers, .system, .battery, .thermal]
                     PerformanceProbeNavigation.shared.page = pages[(step - 51) % pages.count]
                 }
-                monitor.publishPerformanceSample(fixture(date: Date(), count: count, step: step))
+                if !live {
+                    monitor.publishPerformanceSample(fixture(date: Date(), count: count, step: step))
+                }
                 step += 1
-                if let view {
+                switch injected {
+                case .cpu?:
+                    let spinUntil = ContinuousClock.now.advanced(by: .milliseconds(600))
+                    var value = UInt64(step)
+                    while ContinuousClock.now < spinUntil { value = value &* 6_364_136_223_846_793_005 &+ 1 }
+                    if value == 0 { print("") }
+                case .memory?:
+                    retainedRegression.append(Data(repeating: UInt8(truncatingIfNeeded: step), count: 16 * 1_048_576))
+                case nil:
+                    break
+                }
+                if !hidden, let view {
                     let rendered = autoreleasepool {
                         view.layoutSubtreeIfNeeded()
                         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
@@ -229,6 +283,9 @@ enum PerformanceProbe {
                 return 1
             }
         }
+        if live { monitor.shutdown() }
+        if !retainedRegression.isEmpty { print("KILLSWITCH_PROBE_RETAINED bytes=\(retainedRegression.reduce(0) { $0 + $1.count })") }
+        reportCollectors()
         if arguments.count >= 4, let view {
             guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
                 fputs("Performance probe could not create its final offscreen image.\n", stderr)
@@ -246,6 +303,85 @@ enum PerformanceProbe {
             }
         }
         return 0
+    }
+
+    /// Scenarios suitable for external footprint measurement, reported by `--list-scenarios`.
+    static let footprintScenarios = [
+        "background", "hidden", "dashboard", "cpu", "memory", "energy", "navigation", "system", "battery", "thermal",
+        "connections", "files", "servers", "inspector"
+    ] + liveScenarios
+    static let liveScenarios = ["live-background", "live-dashboard", "live-energy", "live-history"]
+    private static let historyDirectoryVariable = "KILLSWITCH_PROBE_HISTORY_DIRECTORY"
+    private static let historyDirectoryPrefix = "killswitch-footprint-history-"
+    private static let injectionVariable = "KILLSWITCH_PROBE_INJECT_REGRESSION"
+
+    private enum InjectedRegression: String {
+        case cpu, memory
+    }
+
+    /// Live scenarios write history only to a harness-owned private directory, never the user's database.
+    private static func isolatedHistoryDirectory() -> URL? {
+        guard let path = ProcessInfo.processInfo.environment[historyDirectoryVariable], path.hasPrefix("/") else {
+            fputs("Live probe scenarios require \(historyDirectoryVariable) to name an isolated benchmark directory.\n", stderr)
+            return nil
+        }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        var status = stat()
+        guard url.lastPathComponent.hasPrefix(historyDirectoryPrefix), lstat(url.path, &status) == 0,
+              status.st_mode & S_IFMT == S_IFDIR, status.st_uid == getuid(), status.st_mode & 0o077 == 0 else {
+            fputs("\(historyDirectoryVariable) must be a private, user-owned \(historyDirectoryPrefix)* directory.\n", stderr)
+            return nil
+        }
+        return url
+    }
+
+    /// Writes a synthetic 24-hour, per-minute history near the retention limit for `live-history`.
+    private static func seedHistory(count: Int) -> Int32 {
+        guard let directory = isolatedHistoryDirectory() else { return 2 }
+        do {
+            let store = try ActivityHistoryStore(url: directory.appendingPathComponent("activity.sqlite"))
+            let processes = (0..<count).map { index in
+                ActivityProcessDescriptor(
+                    identity: ActivityProcessIdentity(
+                        bootSession: "synthetic-history-boot", pid: Int32(200_000 + index), startTime: UInt64(index + 1)
+                    ),
+                    name: "Synthetic history worker \(index)", user: "synthetic-user"
+                )
+            }
+            let minutes = Int(ActivityHistoryStore.retention / 60)
+            let end = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 - 60
+            for minute in 0..<(minutes - 2) {
+                try autoreleasepool {
+                    let date = Date(timeIntervalSince1970: end - Double(minutes - 3 - minute) * 60)
+                    let values = ActivityValues(
+                        cpu: Double(minute % 100), memory: Double((minute % 64 + 1) * 1_048_576),
+                        diskRead: 4_096, diskWritten: 2_048, received: 1_024, sent: 512,
+                        cpuSystem: Double(minute % 20), cpuUser: Double(minute % 80)
+                    )
+                    try store.save(ActivitySnapshot(
+                        date: date, system: values,
+                        processes: processes.map { ActivityProcessSample(process: $0, values: values) }
+                    ), now: date)
+                }
+            }
+            print("Seeded \(minutes - 2) synthetic minutes for \(count) processes.")
+            return 0
+        } catch {
+            fputs("History seeding failed: \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+
+    /// Collectors are reaped by this process, so their kernel usage accumulates in RUSAGE_CHILDREN.
+    private static func reportCollectors() {
+        var usage = rusage()
+        guard getrusage(RUSAGE_CHILDREN, &usage) == 0 else {
+            fputs("Collector usage is unavailable: \(String(cString: strerror(errno)))\n", stderr)
+            return
+        }
+        let cpu = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+            + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        print(String(format: "KILLSWITCH_PROBE_COLLECTORS cpu_seconds=%.6f max_rss_bytes=%lld", cpu, Int64(usage.ru_maxrss)))
     }
 
     private static func interfaceChecks() -> Int32 {

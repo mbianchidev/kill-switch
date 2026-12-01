@@ -263,6 +263,12 @@ final class ResourceMonitor: ObservableObject {
     private var processCatalog = ActivityProcessCatalog()
     private var selectedRange: ActivityHistoryRange = .live
     private var selectedProcess: ActivityProcessIdentity?
+    private let historyURL: URL?
+
+    /// `historyURL` overrides the per-user database; only isolated probes pass one.
+    init(historyURL: URL? = nil) {
+        self.historyURL = historyURL
+    }
 
     private func publishBattery(_ reading: BatteryResourceSummary?) {
         battery = reading ?? .unavailable
@@ -465,11 +471,10 @@ final class ResourceMonitor: ObservableObject {
 
     private func openHistory() {
         do {
-            let applicationSupport = try FileManager.default.url(
+            let url = try historyURL ?? FileManager.default.url(
                 for: .applicationSupportDirectory, in: .userDomainMask,
                 appropriateFor: nil, create: true
-            )
-            let url = applicationSupport.appendingPathComponent("KillSwitch/ActivityHistory/activity.sqlite")
+            ).appendingPathComponent("KillSwitch/ActivityHistory/activity.sqlite")
             let historyStore = try ActivityHistoryStore(url: url)
             let now = Date()
             try historyStore.prune(now: now)

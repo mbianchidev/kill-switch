@@ -1,0 +1,101 @@
+name: Performance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Sources/**"
+      - "Package.swift"
+      - "scripts/measure-footprint.swift"
+      - "scripts/check-footprint.swift"
+      - "scripts/benchmark-footprint.sh"
+      - "benchmarks/footprint/**"
+      - ".github/workflows/performance.yml"
+  push:
+    # Temporary: collect recurring-suite evidence on this branch before review. Remove before merge.
+    branches: [perf-overhead-baselines]
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request:
+    name: Paired footprint (pull request)
+    if: github.event_name == 'pull_request'
+    # Set the FOOTPRINT_RUNNER repository variable to use a dedicated, controlled macOS runner.
+    runs-on: ${{ vars.FOOTPRINT_RUNNER || 'macos-15' }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Fetch the base revision
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Measure with the base revision in alternating order
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bash scripts/benchmark-footprint.sh --suite pull-request --reference "$BASE_SHA" \
+            --output "$RUNNER_TEMP/footprint/pull-request"
+
+      - name: Publish comparison
+        if: always()
+        run: cat "$RUNNER_TEMP/footprint/pull-request/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No comparison was produced." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: footprint-pull-request
+          path: ${{ runner.temp }}/footprint
+          retention-days: 90
+          if-no-files-found: warn
+
+  recurring:
+    name: Footprint (${{ matrix.suite }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ vars.FOOTPRINT_RUNNER || 'macos-15' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [scheduled, extended, canary-cpu, canary-memory]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Measure against the reviewed baseline
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: bash scripts/benchmark-footprint.sh --suite "$SUITE" --output "$RUNNER_TEMP/footprint/$SUITE"
+
+      - name: Publish comparison
+        if: always()
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: cat "$RUNNER_TEMP/footprint/$SUITE/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No comparison was produced." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: footprint-${{ matrix.suite }}
+          path: ${{ runner.temp }}/footprint
+          retention-days: 90
+          if-no-files-found: warn

@@ -1,0 +1,18 @@
+{
+  "environments" : [
+
+  ],
+  "paired" : {
+    "absoluteTolerance" : {
+      "appAverageCPUPercent" : 0.5,
+      "appP95CPUPercent" : 2,
+      "collectorAverageCPUPercent" : 0.5,
+      "combinedLifetimeCPUPercent" : 0.75,
+      "steadyFootprintBytes" : 8388608
+    },
+    "relativeTolerance" : 0.25
+  },
+  "procedure" : "docs/performance.md#update-the-reviewed-baseline",
+  "rationale" : "Pending the first reviewed measurement.",
+  "schemaVersion" : 1
+}
