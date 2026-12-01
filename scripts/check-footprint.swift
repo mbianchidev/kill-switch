@@ -219,7 +219,10 @@ func check() throws -> Int32 {
         }
         for (scenario, budgets) in suite.scenarios.sorted(by: { $0.key < $1.key }) {
             guard report.settings.scenarios.contains(scenario) else {
-                errors.append("Reviewed scenario \(scenario) was not measured.")
+                // Canaries measure a subset of the suite they borrow budgets from.
+                if report.settings.injectedRegression == nil {
+                    errors.append("Reviewed scenario \(scenario) was not measured.")
+                }
                 continue
             }
             for (metric, limit) in budgets.sorted(by: { $0.key < $1.key }) {
