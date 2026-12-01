@@ -138,9 +138,10 @@ repository variable to a dedicated self-hosted macOS runner label for a
 quieter, controlled environment, then review a baseline for its key.
 
 The reviewed key today is `macos26-arm64-VirtualMac2,1-3cpu`, with
-`pull-request` (also used by both canaries) and `scheduled` budgets. The
-`extended` suite runs one repetition per workflow run, and derivation needs at
-least three samples per metric, so its budgets are added after three runs.
+`pull-request` (also used by both canaries), `scheduled` and `extended`
+budgets. The `extended` suite runs one repetition per workflow run, and
+derivation needs at least three samples per metric, so derive its budgets from
+three or more runs.
 Canaries measure only `hidden` and are checked against that scenario's
 `pull-request` budgets.
 
