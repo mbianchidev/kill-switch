@@ -4,6 +4,73 @@
       "description": "GitHub-hosted macos-26 arm64 runner (3-core VirtualMac2,1). Shared hardware: absolute budgets carry CI noise; paired checks are the primary PR signal.",
       "key": "macos26-arm64-VirtualMac2,1-3cpu",
       "suites": {
+        "extended": {
+          "processes": 1000,
+          "scenarios": {
+            "live-background": {
+              "appAverageCPUPercent": {
+                "baseline": 3.9369167691608373,
+                "budget": 5.222
+              },
+              "appP95CPUPercent": {
+                "baseline": 21.451326815167903,
+                "budget": 28.315
+              },
+              "collectorAverageCPUPercent": {
+                "baseline": 1.0280530904604157,
+                "budget": 1.586
+              },
+              "combinedLifetimeCPUPercent": {
+                "baseline": 5.129917447972208,
+                "budget": 6.913
+              },
+              "footprintGrowthBytesPerHour": {
+                "baseline": 31555058.45300954,
+                "budget": 62778094.421
+              },
+              "peakFootprintBytes": {
+                "baseline": 83986624,
+                "budget": 121760496
+              },
+              "steadyFootprintBytes": {
+                "baseline": 82348224,
+                "budget": 111323888
+              }
+            },
+            "navigation": {
+              "appAverageCPUPercent": {
+                "baseline": 10.06800742007506,
+                "budget": 13.441
+              },
+              "appP95CPUPercent": {
+                "baseline": 55.43259574865455,
+                "budget": 70.791
+              },
+              "collectorAverageCPUPercent": {
+                "baseline": 0,
+                "budget": 0.3
+              },
+              "combinedLifetimeCPUPercent": {
+                "baseline": 10.150784153971175,
+                "budget": 13.743
+              },
+              "footprintGrowthBytesPerHour": {
+                "baseline": -72202398.88590573,
+                "budget": -23674071.984
+              },
+              "peakFootprintBytes": {
+                "baseline": 214239680,
+                "budget": 284576816
+              },
+              "steadyFootprintBytes": {
+                "baseline": 138201472,
+                "budget": 181140448
+              }
+            }
+          },
+          "seconds": 1200,
+          "source": "9f054d8 and 2fcb960 (no Sources changes between), Performance runs 46678866921, 46688784281, 46688796623"
+        },
         "pull-request": {
           "processes": 1000,
           "scenarios": {
@@ -631,6 +698,6 @@
     "relativeTolerance": 0.25
   },
   "procedure": "docs/performance.md#update-the-reviewed-baseline",
-  "rationale": "First CI measurement of 9f054d8 on GitHub-hosted macos-26. Extended pending three 20-minute samples.",
+  "rationale": "First CI measurements of 9f054d8/2fcb960 on GitHub-hosted macos-26.",
   "schemaVersion": 1
 }
