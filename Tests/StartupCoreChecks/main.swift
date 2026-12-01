@@ -17,6 +17,7 @@ struct StartupCoreChecks {
         checkDuplicateLaunchServices()
         checkServiceOperations()
         checkCronAndLoginOperations()
+        checkPersistenceWatch()
         if failures.isEmpty {
             print("StartupCoreChecks: \(count) checks passed")
         } else {
@@ -416,7 +417,7 @@ struct StartupCoreChecks {
         } catch { check(false, "startup operations: \(error.localizedDescription)") }
     }
 
-    private static func check(_ condition: @autoclosure () throws -> Bool, _ message: String) {
+    static func check(_ condition: @autoclosure () throws -> Bool, _ message: String) {
         count += 1
         do {
             if try !condition() { failures.append(message) }

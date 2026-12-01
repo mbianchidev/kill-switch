@@ -20,10 +20,82 @@ final class SecurityMonitor: ObservableObject {
     @Published private(set) var lastSystemUpdateCheck: Date?
     @Published private(set) var errorMessage: String?
 
+    /// Checks whose status changed since the previous completed check, newest first.
+    @Published private(set) var changes: [SecurityCheckChange] = []
+    @Published var scheduleHours: Int {
+        didSet {
+            defaults.set(scheduleHours, forKey: Self.scheduleKey)
+            reschedule()
+        }
+    }
+
+    static let scheduleOptions = [0, 1, 6, 12, 24]
+    static let defaultScheduleHours = 6
+    private static let scheduleKey = "SecurityCheckIntervalHours"
+    private static let statusesKey = "SecurityCheckLastStatuses"
+    private static let changesKey = "SecurityCheckChanges"
+    private static let lastRunKey = "SecurityCheckLastRun"
+    private let defaults: UserDefaults
+    private var timer: Timer?
     private let queue = DispatchQueue(label: "killswitch.security", qos: .userInitiated, attributes: .concurrent)
     private let logger = Logger(subsystem: "com.killswitch.app", category: "security")
 
-    private init() {}
+    private init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.object(forKey: Self.scheduleKey) as? Int
+        scheduleHours = saved.flatMap { Self.scheduleOptions.contains($0) ? $0 : nil } ?? Self.defaultScheduleHours
+        if let data = defaults.data(forKey: Self.changesKey),
+           let saved = try? JSONDecoder().decode([SecurityCheckChange].self, from: data) {
+            changes = saved
+        }
+    }
+
+    /// Starts the background schedule; checks run while KillSwitch is open, never with administrator rights.
+    func startSchedule() {
+        reschedule()
+    }
+
+    func stopSchedule() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func reschedule() {
+        timer?.invalidate()
+        timer = nil
+        guard scheduleHours > 0 else { return }
+        let interval = TimeInterval(scheduleHours) * 3_600
+        let lastRun = defaults.object(forKey: Self.lastRunKey) as? Date
+        let delay = max(60, lastRun.map { interval - Date().timeIntervalSince($0) } ?? 60)
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.refreshPosture()
+            }
+        }
+        timer.tolerance = min(600, delay / 10)
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func clearChanges() {
+        changes = []
+        defaults.removeObject(forKey: Self.changesKey)
+    }
+
+    private func record(_ checks: [SecurityCheck], at date: Date) {
+        let previous = defaults.dictionary(forKey: Self.statusesKey) as? [String: String] ?? [:]
+        let detected = SecurityCheckChange.changes(previous: previous, current: checks, date: date)
+        if !detected.isEmpty {
+            changes = Array((detected + changes).prefix(100))
+            if let data = try? JSONEncoder().encode(changes) { defaults.set(data, forKey: Self.changesKey) }
+            for change in detected {
+                logger.notice("Security check changed: \(change.title, privacy: .public) \(change.from.rawValue, privacy: .public) -> \(change.to.rawValue, privacy: .public)")
+            }
+        }
+        defaults.set(Dictionary(uniqueKeysWithValues: checks.map { ($0.id.rawValue, $0.status.rawValue) }), forKey: Self.statusesKey)
+        defaults.set(date, forKey: Self.lastRunKey)
+    }
 
     func loadIfNeeded() {
         if postureCheckedAt == nil { refreshPosture() }
@@ -39,10 +111,13 @@ final class SecurityMonitor: ObservableObject {
             let lastCheck = service.lastSuccessfulUpdateCheck()
             DispatchQueue.main.async {
                 guard let self else { return }
+                let now = Date()
                 self.checks = checks
                 self.lastSystemUpdateCheck = lastCheck
-                self.postureCheckedAt = Date()
+                self.postureCheckedAt = now
                 self.isCheckingPosture = false
+                self.record(checks, at: now)
+                self.reschedule()
             }
         }
     }
@@ -76,6 +151,15 @@ final class SecurityMonitor: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Opens the first settings link macOS accepts.
+    func openSettings(_ remediation: SecurityRemediation) {
+        guard remediation.settingsURLs.compactMap(URL.init(string:)).contains(where: { NSWorkspace.shared.open($0) }) else {
+            errorMessage = "Could not open System Settings. \(remediation.summary)"
+            return
+        }
+        errorMessage = nil
     }
 
     func openSoftwareUpdate() {

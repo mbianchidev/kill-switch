@@ -13,7 +13,7 @@ enum MainTab: String, CaseIterable, Identifiable {
     case dashboard, resources, memory, disk, network, energy
     case system, battery, thermal, devServers, connections, destinations, openFiles
     case startup, homebrew, diskCleanup, folderAlerts, cleanup, watchdog
-    case applications, security, screenTime, diagnostics, keepAwake, updates
+    case applications, security, persistence, baselines, screenTime, diagnostics, keepAwake, updates
 
     var id: Self { self }
 
@@ -22,7 +22,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         ("Performance", [.resources, .memory, .disk, .network, .energy]),
         ("Investigate", [.devServers, .connections, .destinations, .openFiles]),
         ("Manage", [.startup, .homebrew, .diskCleanup, .folderAlerts, .cleanup, .watchdog]),
-        ("Your Mac", [.applications, .security, .battery, .thermal, .screenTime, .keepAwake]),
+        ("Your Mac", [.applications, .security, .persistence, .baselines, .battery, .thermal, .screenTime, .keepAwake]),
         ("KillSwitch", [.diagnostics, .updates])
     ]
 
@@ -45,6 +45,8 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .homebrew: return "Homebrew"
         case .applications: return "Applications"
         case .security: return "Security"
+        case .persistence: return "Persistence watch"
+        case .baselines: return "Baselines"
         case .diskCleanup: return "Disk cleanup"
         case .folderAlerts: return "Folder alerts"
         case .cleanup: return "Dev cleanup"
@@ -75,6 +77,8 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .homebrew: return "mug.fill"
         case .applications: return "macwindow"
         case .security: return "lock.shield"
+        case .persistence: return "eye"
+        case .baselines: return "square.stack.3d.up"
         case .startup: return "power"
         case .cleanup: return "trash"
         case .watchdog: return "exclamationmark.triangle"
@@ -90,7 +94,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .resources, .network, .connections, .devServers, .destinations: return Theme.cpuUser
         case .memory, .battery, .screenTime, .keepAwake: return Theme.memory
         case .energy, .thermal, .watchdog, .homebrew: return Theme.energy
-        case .security: return Theme.screenTime
+        case .security, .persistence, .baselines: return Theme.screenTime
         case .disk, .diskCleanup, .folderAlerts: return Theme.diskOccupied
         default: return Theme.accent
         }

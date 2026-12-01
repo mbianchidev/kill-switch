@@ -94,6 +94,12 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 UpdateBanner(updater: updater)
                 FolderSizeAlertBanner(monitor: folderSizes) { navigationSelection.wrappedValue = .folderAlerts }
+                if selectedTab != .persistence {
+                    PersistenceAlertBanner(monitor: PersistenceMonitor.shared) { navigationSelection.wrappedValue = .persistence }
+                }
+                if selectedTab != .baselines {
+                    BaselineDriftBanner(monitor: BaselineMonitor.shared) { navigationSelection.wrappedValue = .baselines }
+                }
                 RetainedPageHost(
                     selection: selectedTab,
                     content: AnyView(pageContent
@@ -296,6 +302,10 @@ struct ContentView: View {
             ApplicationsTab(monitor: ApplicationsMonitor.shared, homebrew: homebrew)
         case .security:
             SecurityTab(monitor: SecurityMonitor.shared, homebrew: homebrew)
+        case .persistence:
+            PersistenceTab(monitor: PersistenceMonitor.shared)
+        case .baselines:
+            BaselinesTab(monitor: BaselineMonitor.shared)
         case .diskCleanup:
             DiskCleanupTab(monitor: diskCleanupMonitor, maintenance: maintenance)
         case .folderAlerts:

@@ -320,6 +320,125 @@ struct CheckRunner {
         ).checks()
         check(missing.first { $0.id == .xprotect }?.state == .unknown && missing.first { $0.id == .securityResponses }?.state == .unknown,
               "missing plists are unknown")
+        try checkExtendedSecurityPosture(in: root)
+    }
+
+    private mutating func checkExtendedSecurityPosture(in root: URL) throws {
+        check(SecurityPostureParser.authenticatedRoot("Authenticated Root status: enabled") == .enabled
+              && SecurityPostureParser.authenticatedRoot("Authenticated Root status: disabled") == .disabled
+              && SecurityPostureParser.authenticatedRoot("unexpected") == .unknown, "reads Authenticated Root Volume status")
+        check(SecurityPostureParser.mdmEnrollment("Enrolled via DEP: No\nMDM enrollment: No") == .disabled
+              && SecurityPostureParser.mdmEnrollment("Enrolled via DEP: Yes\nMDM enrollment: Yes (User Approved)") == .enabled
+              && SecurityPostureParser.mdmEnrollment("garbage") == .unknown, "reads MDM enrollment")
+        let extensions = SecurityPostureParser.systemExtensions("""
+            2 extension(s)
+            --- com.apple.system_extension.endpoint_security
+            enabled\tactive\tteamID\tbundleID (version)\tname\t[state]
+            *\t*\tSYNTH12345\tcom.example.synthetic.agent (1.2/120)\tSynthetic Agent\t[activated enabled]
+            --- com.apple.system_extension.network_extension
+            \t\tSYNTH12345\tcom.example.synthetic.filter (2.0/2)\tSynthetic Filter\t[terminated waiting to uninstall on reboot]
+            """)
+        check(extensions?.count == 2 && extensions?[0].bundleID == "com.example.synthetic.agent" && extensions?[0].version == "1.2/120"
+              && extensions?[0].state == "activated enabled" && extensions?[1].category == "com.apple.system_extension.network_extension",
+              "parses system extensions with category, version, and state")
+        check(SecurityPostureParser.systemExtensions("unexpected") == nil
+              && SecurityPostureParser.systemExtensions("0 extension(s)")?.isEmpty == true,
+              "unrecognized extension output is unavailable, not empty")
+        let overrides = SecurityPostureParser.launchdOverrides("""
+            disabled services = {
+                "com.openssh.sshd" => enabled
+                "com.apple.screensharing" => disabled
+                "com.example.legacy" => true
+            }
+            """)
+        check(overrides == ["com.openssh.sshd": false, "com.apple.screensharing": true, "com.example.legacy": true],
+              "reads modern and legacy launchd overrides")
+        check(SecurityPostureParser.serviceState(label: "com.openssh.sshd", overrides: overrides, definition: nil).0 == .enabled
+              && SecurityPostureParser.serviceState(label: "com.apple.AEServer", overrides: [:], definition: ["Disabled": true]).0 == .disabled
+              && SecurityPostureParser.serviceState(label: "com.apple.AEServer", overrides: [:], definition: [:]).0 == .enabled
+              && SecurityPostureParser.serviceState(label: "com.apple.AEServer", overrides: [:], definition: nil).0 == .unknown
+              && SecurityPostureParser.serviceState(label: "com.apple.AEServer", overrides: nil, definition: ["Disabled": true]).0 == .unknown,
+              "a service without an override follows its definition, and unreadable state stays unknown")
+        let summary = SecurityPostureParser.privacySummary([
+            PrivacyGrant(service: "kTCCServiceScreenCapture", client: "com.example.recorder"),
+            PrivacyGrant(service: "kTCCServiceSystemPolicyAllFiles", client: "com.example.backup"),
+            PrivacyGrant(service: "kTCCServiceSystemPolicyAllFiles", client: "com.example.backup"),
+            PrivacyGrant(service: "kTCCServiceCamera", client: "com.example.video")
+        ])
+        check(summary == "Full Disk Access (1): com.example.backup\nScreen Recording (1): com.example.recorder",
+              "summarizes sensitive privacy grants only")
+
+        check(SecurityCheck(id: .remoteLogin, title: "SSH", state: .enabled, detail: "", expectation: .off).status == .warning
+              && SecurityCheck(id: .remoteLogin, title: "SSH", state: .disabled, detail: "", expectation: .off).status == .passed
+              && SecurityCheck(id: .fileVault, title: "FV", state: .disabled, detail: "").status == .failed
+              && SecurityCheck(id: .mdmEnrollment, title: "MDM", state: .enabled, detail: "", expectation: .informational).status == .info
+              && SecurityCheck(id: .gatekeeper, title: "GK", state: .unknown, detail: "").status == .unknown,
+              "derives passed, failed, warning, info, and unknown statuses from expectations")
+        check(SecurityCheckID.allCases.allSatisfy { $0.remediation != nil }, "every check explains how to remediate it")
+        let current = [
+            SecurityCheck(id: .fileVault, title: "FileVault", state: .disabled, detail: ""),
+            SecurityCheck(id: .gatekeeper, title: "Gatekeeper", state: .enabled, detail: ""),
+            SecurityCheck(id: .firewall, title: "Firewall", state: .enabled, detail: "")
+        ]
+        let changes = SecurityCheckChange.changes(
+            previous: ["fileVault": "Passed", "gatekeeper": "Passed"], current: current, date: Date(timeIntervalSince1970: 0)
+        )
+        check(changes.count == 1 && changes[0].checkID == .fileVault && changes[0].from == .passed && changes[0].to == .failed
+              && changes[0].isRegression, "reports status regressions between scheduled runs, not first sightings")
+        check(SecurityCheckChange.changes(previous: [:], current: current, date: Date()).isEmpty, "a first run reports no changes")
+
+        let loginWindow = root.appendingPathComponent("loginwindow.plist")
+        try PropertyListSerialization.data(fromPropertyList: [
+            "GuestEnabled": true, "autoLoginUser": "synthetic", "LoginHook": "/synthetic/hook.sh"
+        ], format: .xml, options: 0).write(to: loginWindow)
+        let nat = root.appendingPathComponent("nat.plist")
+        try PropertyListSerialization.data(fromPropertyList: ["NAT": ["Enabled": 1]], format: .xml, options: 0).write(to: nat)
+        let definitions = root.appendingPathComponent("LaunchDaemons", isDirectory: true)
+        try FileManager.default.createDirectory(at: definitions, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["Disabled": true], format: .xml, options: 0)
+            .write(to: definitions.appendingPathComponent("com.apple.AEServer.plist"))
+        let launch = root.appendingPathComponent("LaunchAgents", isDirectory: true)
+        try FileManager.default.createDirectory(at: launch, withIntermediateDirectories: true)
+        try Data().write(to: launch.appendingPathComponent("com.example.synthetic.plist"))
+        try Data().write(to: launch.appendingPathComponent("com.apple.synthetic.plist"))
+        let tcc = root.appendingPathComponent("missing-TCC.db")
+        let runner = MockRunner { command in
+            switch (command.executable, command.arguments) {
+            case ("/bin/launchctl", _):
+                return SoftwareCommandResult(status: 0, output: "disabled services = {\n\t\"com.openssh.sshd\" => enabled\n}\n", error: "")
+            case ("/usr/bin/csrutil", ["authenticated-root", "status"]):
+                return SoftwareCommandResult(status: 0, output: "Authenticated Root status: enabled\n", error: "")
+            case ("/usr/bin/profiles", _):
+                return SoftwareCommandResult(status: 0, output: "Enrolled via DEP: No\nMDM enrollment: No\n", error: "")
+            case ("/usr/bin/systemextensionsctl", _):
+                return SoftwareCommandResult(status: 0, output: "0 extension(s)\n", error: "")
+            default:
+                throw SyntheticFailure()
+            }
+        }
+        let checks = Dictionary(uniqueKeysWithValues: SecurityPostureService(
+            runner: runner, xprotectInfo: root.appendingPathComponent("missing.plist"),
+            softwareUpdatePreferences: root.appendingPathComponent("missing.plist"),
+            loginWindowPreferences: loginWindow, natPreferences: nat, privacyDatabases: [tcc],
+            serviceDefinitions: definitions, launchDirectories: [launch]
+        ).checks().map { ($0.id, $0) })
+        check(checks.count == SecurityCheckID.allCases.count, "the extended posture still reports every check once")
+        check(checks[.guestAccount]?.status == .warning && checks[.automaticLogin]?.status == .warning
+              && checks[.loginHooks]?.evidence.contains("/synthetic/hook.sh") == true,
+              "flags guest access, automatic login, and hooks with evidence")
+        check(checks[.internetSharing]?.status == .warning, "flags Internet Sharing")
+        check(checks[.remoteLogin]?.status == .warning && checks[.remoteAppleEvents]?.status == .passed
+              && checks[.screenSharing]?.status == .unknown,
+              "network services follow launchd overrides and definitions; unreadable ones stay unknown")
+        check(checks[.authenticatedRoot]?.status == .passed && checks[.mdmEnrollment]?.status == .info
+              && checks[.systemExtensions]?.state == .disabled, "reads ARV, MDM, and extensions")
+        check(checks[.privacyPermissions]?.status == .unknown
+              && checks[.privacyPermissions]?.detail.contains("Full Disk Access") == true,
+              "an unreadable privacy database explains why it is unknown")
+        check(checks[.thirdPartyLaunchItems]?.evidence.contains("com.example.synthetic.plist") == true
+              && checks[.thirdPartyLaunchItems]?.evidence.contains("com.apple.synthetic.plist") == false,
+              "lists third-party launch items only")
+        check(checks[.fileVault]?.evidence.isEmpty == false, "failed commands still carry an explanation")
     }
 
     private mutating func check(_ condition: Bool, _ name: String) {

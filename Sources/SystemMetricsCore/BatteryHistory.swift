@@ -292,6 +292,13 @@ public struct PowerLogData: Equatable, Sendable {
     public let screen: [ScreenStateSample]?
     public let source: String
     public let warnings: [String]
+
+    public init(samples: [BatterySample], screen: [ScreenStateSample]?, source: String, warnings: [String]) {
+        self.samples = samples
+        self.screen = screen
+        self.source = source
+        self.warnings = warnings
+    }
 }
 
 public enum PowerLogError: LocalizedError, Equatable {

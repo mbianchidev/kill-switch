@@ -42,7 +42,7 @@ let package = Package(
         ),
         .target(
             name: "SoftwareInventoryCore",
-            dependencies: ["InstallCore"],
+            dependencies: ["CSQLite", "InstallCore"],
             path: "Sources/SoftwareInventoryCore"
         ),
         .target(

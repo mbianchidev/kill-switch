@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         MaintenanceMonitor.shared.start()
 #if !KILLSWITCH_PERFORMANCE_PROBE
         DevCleanupScheduler.shared.start()
+        SecurityMonitor.shared.startSchedule()
+        PersistenceMonitor.shared.start()
+        BaselineMonitor.shared.startSchedule()
 #endif
         keepAwakeManager.onStateChange = { [weak self] _ in
             self?.updateStatusItem()
@@ -211,6 +214,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         MaintenanceMonitor.shared.stop()
 #if !KILLSWITCH_PERFORMANCE_PROBE
         DevCleanupScheduler.shared.stop()
+        SecurityMonitor.shared.stopSchedule()
+        PersistenceMonitor.shared.stop()
+        BaselineMonitor.shared.stopSchedule()
 #endif
         SystemHealthMonitor.shared.shutdown()
         ResourceMonitor.shared.shutdown()
