@@ -137,6 +137,13 @@ absolute budgets with variance-based margins. Set the `FOOTPRINT_RUNNER`
 repository variable to a dedicated self-hosted macOS runner label for a
 quieter, controlled environment, then review a baseline for its key.
 
+The reviewed key today is `macos26-arm64-VirtualMac2,1-3cpu`, with
+`pull-request` (also used by both canaries) and `scheduled` budgets. The
+`extended` suite runs one repetition per workflow run, and derivation needs at
+least three samples per metric, so its budgets are added after three runs.
+Canaries measure only `hidden` and are checked against that scenario's
+`pull-request` budgets.
+
 Any other key, including Intel, another OS major version, or a different
 hardware class, is reported as unsupported and fails until a baseline for it is
 reviewed. Do not reuse budgets across architectures.
