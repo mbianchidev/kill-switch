@@ -11,9 +11,6 @@ on:
       - "scripts/benchmark-footprint.sh"
       - "benchmarks/footprint/**"
       - ".github/workflows/performance.yml"
-  push:
-    # Temporary: collect recurring-suite evidence on this branch before review. Remove before merge.
-    branches: [perf-overhead-baselines]
   schedule:
     - cron: "41 3 * * *"
   workflow_dispatch:
