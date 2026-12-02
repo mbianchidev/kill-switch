@@ -154,6 +154,7 @@ The [documentation index](docs/README.md) separates user and developer guides.
 | [Startup management](docs/startup.md) | Login apps, background items, services, cron jobs, authorization, and recovery |
 | [Updates](docs/auto-update.md) | User controls, release delivery, verification, and rollback |
 | [Development](docs/development.md) | Source builds, architecture, core checks, and local packaging |
+| [Performance baselines](docs/performance.md) | KillSwitch's own CPU/RAM measurements, budgets, and regression checks |
 | [Troubleshooting](docs/troubleshooting.md) | Opening the app, permissions, CLI, updates, and SDK issues |
 
 ## AI policy

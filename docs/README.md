@@ -31,6 +31,7 @@ the [safety notes](usage.md#safety-and-limitations); process age is not inactivi
 | [Development and implementation](development.md) | Source setup, code layout, core targets, checks, debugging, and safe packaging |
 | [Release and updater internals](auto-update.md#release-automation) | Version selection, release assets, publishing workflow, startup confirmation, and rollback |
 | [CI and security scanning](ci-security.md) | Core/package checks, CodeQL setup, and cache constraints |
+| [Performance baselines](performance.md) | Reproducing CPU/RAM measurements, scenarios, budgets, supported environments, and baseline updates |
 | [Contributing](../CONTRIBUTING.md) | Bug reports, proposals, focused pull requests, and review expectations |
 | [Agent instructions](../AGENTS.md) | Repository map, verified commands, and safety constraints for coding agents |
 | [Accessibility](../ACCESSIBILITY.md) | Native accessibility contribution guidance, manual verification, and known limitations |
