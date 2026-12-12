@@ -458,25 +458,38 @@ final class ResourceSampler {
         return SystemMetricsParser.parseNetworkProcesses(result.standardOutput)
     }
 
+    /// Reads the same per-interface link counters `netstat -ibn` prints, from the interface
+    /// MIB's 64-bit `if_data64`, without starting a process every sample. The routing
+    /// sysctl (`NET_RT_IFLIST2`) is not used because it reports byte counts truncated to 32 bits.
     private func sampleNetworkCounters() throws -> NetworkCounters {
-        let result = try CommandRunner.run(
-            "/usr/sbin/netstat",
-            arguments: ["-ibn"],
-            environment: ["LC_ALL": "C"]
-        )
-        guard result.succeeded else {
-            throw commandError(result, name: "network totals sampler")
-        }
-        guard let totals = SystemMetricsParser.parseNetworkTotals(result.standardOutput) else {
-            throw parseError("The network totals sampler returned an unreadable response.")
+        var countMIB: [Int32] = [CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_SYSTEM, IFMIB_IFCOUNT]
+        var highestIndex: UInt32 = 0
+        var countSize = MemoryLayout<UInt32>.size
+        guard sysctl(&countMIB, UInt32(countMIB.count), &highestIndex, &countSize, nil, 0) == 0 else {
+            throw parseError("The network interface count could not be read: \(String(cString: strerror(errno))).")
         }
 
-        return NetworkCounters(
-            receivedPackets: totals.receivedPackets,
-            receivedBytes: totals.receivedBytes,
-            sentPackets: totals.sentPackets,
-            sentBytes: totals.sentBytes
-        )
+        var counters = NetworkCounters(receivedPackets: 0, receivedBytes: 0, sentPackets: 0, sentBytes: 0)
+        var interfaces = 0
+        for index in Int32(1)...Int32(clamping: max(highestIndex, 1)) {
+            var mib: [Int32] = [CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, index, IFDATA_GENERAL]
+            var data = ifmibdata()
+            var size = MemoryLayout<ifmibdata>.size
+            // Detached interfaces leave gaps in the index range and report ENOENT.
+            guard sysctl(&mib, UInt32(mib.count), &data, &size, nil, 0) == 0 else { continue }
+            let link = data.ifmd_data
+            counters = NetworkCounters(
+                receivedPackets: counters.receivedPackets &+ link.ifi_ipackets,
+                receivedBytes: counters.receivedBytes &+ link.ifi_ibytes,
+                sentPackets: counters.sentPackets &+ link.ifi_opackets,
+                sentBytes: counters.sentBytes &+ link.ifi_obytes
+            )
+            interfaces += 1
+        }
+        guard interfaces > 0 else {
+            throw parseError("No network interface counters could be read.")
+        }
+        return counters
     }
 
     private func samplePreventingSleepPIDs() throws -> Set<Int32> {

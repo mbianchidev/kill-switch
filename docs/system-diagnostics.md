@@ -21,7 +21,7 @@ Application icons and executable names appear where macOS exposes them.
 
 One shared monitor samples CPU, memory, disk, and network every **6 seconds**
 throughout the app's lifetime, including when another tab is selected or the
-window is hidden. `nettop` and `netstat` therefore run continuously, not just
+window is hidden. `nettop` and the interface MIB read therefore run continuously, not just
 while Network is selected. Energy's heavier power/battery collection runs at
 most once every **15 seconds**, only while Energy is visible, including actual
 window visibility.
@@ -62,7 +62,8 @@ Each I/O counter uses its own collection timestamp for rate calculations;
 blocking energy queries do not turn steady traffic into alternating rates.
 
 KillSwitch uses supported macOS interfaces where available: `top`, Mach VM
-statistics, `libproc`, IOKit storage statistics, `nettop`, `netstat`,
+statistics, `libproc`, IOKit storage statistics, `nettop`, the interface MIB sysctl (the 64-bit
+counters `netstat -ibn` prints, read without a subprocess),
 `memory_pressure`, and `pmset` for sleep assertions. Battery/power information
 uses the public IOKit power-source interface, without a `pmset -g batt`
 subprocess.

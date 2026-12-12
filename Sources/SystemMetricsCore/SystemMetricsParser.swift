@@ -51,13 +51,6 @@ public struct ParsedNetworkProcess {
     )
 }
 
-public struct ParsedNetworkTotals {
-    public let receivedPackets: UInt64
-    public let receivedBytes: UInt64
-    public let sentPackets: UInt64
-    public let sentBytes: UInt64
-}
-
 public struct ParsedBatterySummary {
     public let source: String
     public let chargePercent: Int?
@@ -220,36 +213,6 @@ public enum SystemMetricsParser {
         }
 
         return result
-    }
-
-    public static func parseNetworkTotals(_ output: String) -> ParsedNetworkTotals? {
-        var seenInterfaces: Set<String> = []
-        var receivedPackets: UInt64 = 0
-        var receivedBytes: UInt64 = 0
-        var sentPackets: UInt64 = 0
-        var sentBytes: UInt64 = 0
-
-        for line in output.components(separatedBy: .newlines) where line.contains("<Link#") {
-            let fields = line.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-            guard fields.count >= 10 else { continue }
-
-            let name = fields[0].trimmingCharacters(in: CharacterSet(charactersIn: "*"))
-            guard seenInterfaces.insert(name).inserted else { continue }
-
-            let counters = fields.suffix(7)
-            receivedPackets += UInt64(counters[counters.startIndex]) ?? 0
-            receivedBytes += UInt64(counters[counters.index(counters.startIndex, offsetBy: 2)]) ?? 0
-            sentPackets += UInt64(counters[counters.index(counters.startIndex, offsetBy: 3)]) ?? 0
-            sentBytes += UInt64(counters[counters.index(counters.startIndex, offsetBy: 5)]) ?? 0
-        }
-
-        guard !seenInterfaces.isEmpty else { return nil }
-        return ParsedNetworkTotals(
-            receivedPackets: receivedPackets,
-            receivedBytes: receivedBytes,
-            sentPackets: sentPackets,
-            sentBytes: sentBytes
-        )
     }
 
     public static func parseMemoryPressureFreePercentage(_ output: String) -> Double? {
