@@ -56,6 +56,8 @@ Releases use auto-incrementing **semver** (`vMAJOR.MINOR.PATCH`):
 
 - Every push to `main` bumps the **patch** of the latest published release
   (e.g. `v1.1.0` → `v1.1.1` → `v1.1.2`).
+- Pushes that change only Markdown files (`**/*.md`) skip the release, so
+  README and docs edits never ship a new version.
 - To cut a **minor or major** release, publish that tag manually (e.g. create
   `v1.2.0` on GitHub). The next push to `main` continues patching from it
   (`v1.2.1`, `v1.2.2`, …).
@@ -68,7 +70,8 @@ below). Versions are compared component-wise as integers, ignoring a leading `v`
 
 ## Release automation
 
-`.github/workflows/release.yml` runs on push to `main` (on `macos-latest`):
+`.github/workflows/release.yml` runs on push to `main` (on `macos-latest`),
+except when every changed file is Markdown:
 
 1. Compute the next version by bumping the patch of the latest release
    (`gh release view`), e.g. `v1.1.0` → `v1.1.1`.
