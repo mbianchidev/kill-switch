@@ -217,8 +217,6 @@ public final class MergedArtifactPlanner {
         github = PullRequestVerifier(runner: environment.runner, executable: environment.ghExecutable)
     }
 
-    private var defaultSessionRoot: String { environment.home.appendingPathComponent(".copilot/session-state").path }
-
     // MARK: Plan
 
     public func plan() -> MergedArtifactPlan {
@@ -257,15 +255,10 @@ public final class MergedArtifactPlanner {
     }
 
     private func loadSessions(roots: [String], warnings: inout [String]) -> [AgentSession] {
-        var sessionRoots = Set(roots)
-        sessionRoots.insert(MaintenancePath.resolved(defaultSessionRoot))
-        var sessions: [AgentSession] = []
-        for root in sessionRoots.sorted() {
-            let loaded = AgentSessionRegistry.load(root: root, isProcessAlive: environment.isProcessAlive, fileManager: environment.fileManager)
-            sessions += loaded.sessions
-            warnings += loaded.warnings
-        }
-        return sessions
+        let loaded = AgentSessionRegistry.loadAll(roots: roots, home: environment.home, isProcessAlive: environment.isProcessAlive,
+                                                  fileManager: environment.fileManager)
+        warnings += loaded.warnings
+        return loaded.sessions
     }
 
     func discoverCheckouts(roots: [String]) -> [String] {
@@ -273,27 +266,14 @@ public final class MergedArtifactPlanner {
     }
 
     private func sessions(for workspace: String, in sessions: [AgentSession]) -> [AgentSession] {
-        sessions.filter { session in
-            session.workspacePaths.contains { MaintenancePath.isDescendant($0, of: workspace) || MaintenancePath.isDescendant(workspace, of: $0) }
-        }
+        WorkspaceActivity.sessions(for: workspace, in: sessions)
     }
 
-    /// Why a workspace must be left alone right now, or nil.
+    /// Why a workspace must be left alone right now, or nil. Mounted images are judged by the
+    /// disk image rules, so their helpers do not mark the workspace active.
     private func workspaceActivity(_ path: String, sessions related: [AgentSession], usage: ProcessUsageSnapshot) -> String? {
-        if let reason = related.lazy.compactMap({ session in
-            session.activityReason(now: self.environment.now(), quietPeriod: self.environment.sessionQuietPeriod).map {
-                "session \(session.sessionID ?? (session.directory as NSString).lastPathComponent) is protected because \($0)"
-            }
-        }).first {
-            return reason
-        }
-        if !usage.processes(workingIn: path).isEmpty { return "a process is working in it" }
-        // Mounted images are judged by the disk image rules, so their helpers do not mark the workspace active.
-        if usage.isOpen(path, ignoring: ProcessUsageSnapshot.diskImageHelpers) { return "a process has files open in it" }
-        if !environment.ownExecutable.isEmpty, MaintenancePath.isDescendant(MaintenancePath.resolved(environment.ownExecutable), of: MaintenancePath.resolved(path)) {
-            return "KillSwitch itself runs from it"
-        }
-        return nil
+        WorkspaceActivity.reason(path, sessions: related, usage: usage, now: environment.now(), quietPeriod: environment.sessionQuietPeriod,
+                                 ownExecutable: environment.ownExecutable, ignoringOpenBy: ProcessUsageSnapshot.diskImageHelpers)
     }
 
     private func inspectCheckout(_ path: String, sessions allSessions: [AgentSession], usage: ProcessUsageSnapshot, plan: inout MergedArtifactPlan) {
@@ -358,10 +338,7 @@ public final class MergedArtifactPlanner {
     }
 
     private func recentGitActivity(_ state: GitCheckoutState) -> String? {
-        let newest = ["HEAD", "index", "logs/HEAD"]
-            .compactMap { FileIdentity.read((state.gitDirectory as NSString).appendingPathComponent($0))?.modified }
-            .max()
-        guard let newest else { return nil }
+        guard let newest = state.lastGitActivity else { return nil }
         let age = environment.now().timeIntervalSince1970 - newest
         return age < environment.gitQuietPeriod ? "Git activity \(max(0, Int(age / 60))) minute(s) ago" : nil
     }

@@ -1,9 +1,51 @@
 import Foundation
 
+/// Which rules make a whole worktree stale. Closed-without-merge is off by default because
+/// the work was never merged.
+public struct StaleWorktreeRules: Codable, Equatable, Sendable {
+    public var mergedPullRequest: Bool
+    public var idle: Bool
+    public var upstreamGone: Bool
+    public var closedPullRequest: Bool
+
+    public init(mergedPullRequest: Bool = true, idle: Bool = true, upstreamGone: Bool = true, closedPullRequest: Bool = false) {
+        self.mergedPullRequest = mergedPullRequest
+        self.idle = idle
+        self.upstreamGone = upstreamGone
+        self.closedPullRequest = closedPullRequest
+    }
+
+    public var needsGitHub: Bool { mergedPullRequest || closedPullRequest }
+}
+
+/// A coding agent's usual session or worktree folders, offered as optional roots.
+public struct AgentRootPreset: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    /// Folders relative to the home folder.
+    public let relativePaths: [String]
+    public let note: String?
+
+    public func paths(home: URL) -> [String] { relativePaths.map { home.appendingPathComponent($0).path } }
+
+    /// Locations as each tool documents or reports them. Tools that put worktrees inside the
+    /// project (Claude Code's `.claude/worktrees`) are found through the repository roots.
+    public static let all: [AgentRootPreset] = [
+        AgentRootPreset(id: "copilot", title: "GitHub Copilot", relativePaths: [".copilot/session-state", "workspace/copilot-worktrees"], note: nil),
+        AgentRootPreset(id: "claude", title: "Claude Code", relativePaths: [".claude-worktrees", ".claude/worktrees"],
+                        note: "Project-local .claude/worktrees folders are found through the repository roots."),
+        AgentRootPreset(id: "codex", title: "Codex", relativePaths: [".codex/worktrees"], note: "Codex uses $CODEX_HOME/worktrees; ~/.codex is the default."),
+        AgentRootPreset(id: "cursor", title: "Cursor", relativePaths: [".cursor/worktrees"], note: nil),
+        AgentRootPreset(id: "conductor", title: "Conductor", relativePaths: ["conductor/workspaces"], note: nil)
+    ]
+}
+
 /// Roots and options for maintenance. Defaults cover the Copilot app's session history and
-/// worktrees; users can add more roots of either kind.
+/// worktrees; users can add more roots of either kind, including other agents' presets.
 public struct MaintenanceSettings: Codable, Equatable, Sendable {
     public static let scheduleOptions = [1, 6, 12, 24]
+    public static let staleWorktreeIdleOptions = [7, 14, 30, 60, 90]
+    public static let defaultStaleWorktreeIdleDays = 30
     /// Days between automatic Empty Trash runs.
     public static let trashScheduleOptions = [1, 7, 30]
     public static let defaultTrashScheduleDays = 7
@@ -20,12 +62,17 @@ public struct MaintenanceSettings: Codable, Equatable, Sendable {
     /// When the current interval started: when automatic emptying was turned on or last ran.
     /// Persisted so an interval that ends while KillSwitch is closed runs at the next check.
     public var trashScheduleAnchor: Date?
+    public var staleWorktreeRules: StaleWorktreeRules
+    public var staleWorktreeIdleDays: Int
+    /// Delete the local branch with `git branch -d` after removing its worktree.
+    public var deleteBranchWithWorktree: Bool
 
     public init(
         artifactRoots: [String], repositoryRoots: [String], scheduleEnabled: Bool = false,
         scheduleIntervalHours: Int = 24, archiveIdleHours: Int = 24, buildIdleDays: Int = 14,
         trashScheduleEnabled: Bool = false, trashScheduleIntervalDays: Int = MaintenanceSettings.defaultTrashScheduleDays,
-        trashScheduleAnchor: Date? = nil
+        trashScheduleAnchor: Date? = nil, staleWorktreeRules: StaleWorktreeRules = StaleWorktreeRules(),
+        staleWorktreeIdleDays: Int = MaintenanceSettings.defaultStaleWorktreeIdleDays, deleteBranchWithWorktree: Bool = true
     ) {
         self.artifactRoots = artifactRoots
         self.repositoryRoots = repositoryRoots
@@ -36,14 +83,18 @@ public struct MaintenanceSettings: Codable, Equatable, Sendable {
         self.trashScheduleEnabled = trashScheduleEnabled
         self.trashScheduleIntervalDays = trashScheduleIntervalDays
         self.trashScheduleAnchor = trashScheduleAnchor
+        self.staleWorktreeRules = staleWorktreeRules
+        self.staleWorktreeIdleDays = staleWorktreeIdleDays
+        self.deleteBranchWithWorktree = deleteBranchWithWorktree
     }
 
     private enum CodingKeys: String, CodingKey {
         case artifactRoots, repositoryRoots, scheduleEnabled, scheduleIntervalHours, archiveIdleHours, buildIdleDays
         case trashScheduleEnabled, trashScheduleIntervalDays, trashScheduleAnchor
+        case staleWorktreeRules, staleWorktreeIdleDays, deleteBranchWithWorktree
     }
 
-    /// Settings saved before automatic emptying existed decode with it off.
+    /// Settings saved before automatic emptying or stale worktrees existed decode with defaults.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -56,7 +107,11 @@ public struct MaintenanceSettings: Codable, Equatable, Sendable {
             trashScheduleEnabled: try container.decodeIfPresent(Bool.self, forKey: .trashScheduleEnabled) ?? false,
             trashScheduleIntervalDays: try container.decodeIfPresent(Int.self, forKey: .trashScheduleIntervalDays)
                 ?? MaintenanceSettings.defaultTrashScheduleDays,
-            trashScheduleAnchor: try container.decodeIfPresent(Date.self, forKey: .trashScheduleAnchor)
+            trashScheduleAnchor: try container.decodeIfPresent(Date.self, forKey: .trashScheduleAnchor),
+            staleWorktreeRules: try container.decodeIfPresent(StaleWorktreeRules.self, forKey: .staleWorktreeRules) ?? StaleWorktreeRules(),
+            staleWorktreeIdleDays: try container.decodeIfPresent(Int.self, forKey: .staleWorktreeIdleDays)
+                ?? MaintenanceSettings.defaultStaleWorktreeIdleDays,
+            deleteBranchWithWorktree: try container.decodeIfPresent(Bool.self, forKey: .deleteBranchWithWorktree) ?? true
         )
     }
 
@@ -71,7 +126,7 @@ public struct MaintenanceSettings: Codable, Equatable, Sendable {
     }
 
     public static func defaultArtifactRoots(home: URL) -> [String] {
-        [".copilot/session-state", "workspace/copilot-worktrees"].map { home.appendingPathComponent($0).path }
+        AgentRootPreset.all[0].paths(home: home)
     }
 
     /// The skill's repository roots that exist on this Mac.
@@ -146,6 +201,7 @@ public final class MaintenanceSettingsStore {
             if !MaintenanceSettings.scheduleOptions.contains(settings.scheduleIntervalHours) { settings.scheduleIntervalHours = 24 }
             settings.archiveIdleHours = max(1, settings.archiveIdleHours)
             settings.buildIdleDays = max(1, settings.buildIdleDays)
+            settings.staleWorktreeIdleDays = max(1, settings.staleWorktreeIdleDays)
             if !MaintenanceSettings.trashScheduleOptions.contains(settings.trashScheduleIntervalDays) {
                 settings.trashScheduleIntervalDays = MaintenanceSettings.defaultTrashScheduleDays
             }

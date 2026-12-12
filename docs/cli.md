@@ -112,12 +112,42 @@ system-path, or exclusion checks are not candidates. Porto-managed
 `limactl hostagent` processes are hard-protected across every termination path,
 independently of editable exclusions.
 
+## Stale worktrees
+
+The Maintenance **Stale worktrees** card is available without the GUI and uses
+the saved maintenance roots and rules. Listing is read-only:
+
+```bash
+killswitchctl maintenance worktrees --json
+```
+
+It returns `repositories`, `worktrees` (path, repository, branch, head,
+reasons, pull request, `lastChanged`), `missingWorktrees`, `goneBranches`,
+`protected` and `skipped` findings with reasons, `errors`, and `complete`
+(false when `lsof` or GitHub could not be read).
+
+Removing a worktree or pruning missing worktree records requires `--yes`,
+judges the item again exactly like the GUI, and appends to the maintenance
+audit log:
+
+```bash
+killswitchctl maintenance worktrees remove --path ~/workspace/demo-old --yes --json
+```
+
+```bash
+killswitchctl maintenance worktrees prune --repository ~/workspace/demo --yes --json
+```
+
+`remove` deletes the local branch with `git branch -d` unless `--keep-branch`
+is given. A worktree that is not stale exits `1` with code `not_eligible` and
+its reason; one that changed since the preview exits `1` with code `kept`.
+
 ## Exit codes and errors
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Successful command; JSON is written to stdout |
-| `1` | Runtime or persistence failure |
+| `1` | Runtime or persistence failure, or a maintenance item that was kept |
 | `2` | Invalid arguments, source, or port |
 
 Errors are JSON on stderr:

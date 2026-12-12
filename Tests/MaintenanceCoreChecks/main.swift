@@ -13,6 +13,7 @@ struct CheckRunner {
         checkVerdicts()
         checkDiskImagesAndInspection()
         checkVersionsAndCaches()
+        checkWorktreeParsingAndSettings()
         do {
             try checkInspectionWalk()
             try checkMergedArtifacts()
@@ -21,6 +22,7 @@ struct CheckRunner {
             try checkSessionArtifacts()
             try checkStores()
             try checkSkillSteps()
+            try checkStaleWorktrees()
         } catch {
             fail("fixture setup: \(error.localizedDescription)")
         }
@@ -540,11 +542,11 @@ struct CheckRunner {
         String(decoding: (try? PropertyListSerialization.data(fromPropertyList: value, format: .xml, options: 0)) ?? Data(), as: UTF8.self)
     }
 
-    private mutating func check(_ condition: Bool, _ name: String) {
+    mutating func check(_ condition: Bool, _ name: String) {
         if !condition { fail(name) }
     }
 
-    private mutating func fail(_ message: String) {
+    mutating func fail(_ message: String) {
         failures += 1
         fputs("FAIL: \(message)\n", stderr)
     }
