@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     branches: [main]
+    # Markdown-only pushes (README, docs, community files) do not ship a release.
+    paths-ignore:
+      - '**/*.md'
 
 permissions:
   contents: write

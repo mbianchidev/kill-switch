@@ -7,7 +7,7 @@ KillSwitch runs four GitHub Actions workflows:
 | Workflow | File | Trigger | Purpose |
 | --- | --- | --- | --- |
 | CI | [`ci.yml`](../.github/workflows/ci.yml) | push / PR to `main` | Eight core-check executables, isolated native UI-state checks, universal app/DMG packaging, package verification, and DMG artifact upload |
-| Release | [`release.yml`](../.github/workflows/release.yml) | push to `main` | Auto-semver release with universal DMG, standalone binary, tarball, and checksums (see [auto-update.md](auto-update.md)) |
+| Release | [`release.yml`](../.github/workflows/release.yml) | push to `main` (not Markdown-only) | Auto-semver release with universal DMG, standalone binary, tarball, and checksums (see [auto-update.md](auto-update.md)) |
 | CodeQL | [`codeql.yml`](../.github/workflows/codeql.yml) | push / PR to `main`, weekly | Static analysis for `swift` and `actions` |
 | Performance | [`performance.yml`](../.github/workflows/performance.yml) | PR to `main` (source, scripts, baseline), daily, manual | Paired CPU/RAM footprint check against the base revision; daily full, extended memory-growth, and regression-canary suites against the reviewed baseline (see [performance.md](performance.md)) |
 
