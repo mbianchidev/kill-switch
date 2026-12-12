@@ -261,6 +261,7 @@ final class ResourceMonitor: ObservableObject {
     private var rates = ActivityRateTracker()
     private var liveHistory = ActivityLiveHistory()
     private var processCatalog = ActivityProcessCatalog()
+    private var sortedCatalog: (generation: Int, processes: [ActivityProcessDescriptor])?
     private var selectedRange: ActivityHistoryRange = .live
     private var selectedProcess: ActivityProcessIdentity?
     private let historyURL: URL?
@@ -523,17 +524,25 @@ final class ResourceMonitor: ObservableObject {
         }
         points.append(contentsOf: live)
 
-        let sorted = processCatalog.processes.sorted {
-            if $0.name != $1.name { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            if $0.identity.pid != $1.identity.pid { return $0.identity.pid < $1.identity.pid }
-            return $0.identity.key < $1.identity.key
+        // Sorting a thousand names with localized comparison is costly, so it reruns only
+        // when the catalog gains, loses, or renames a process, not on every sample.
+        let generation = processCatalog.descriptorGeneration
+        var sorted: [ActivityProcessDescriptor]?
+        if sortedCatalog?.generation != generation {
+            let processes = processCatalog.processes.sorted {
+                if $0.name != $1.name { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                if $0.identity.pid != $1.identity.pid { return $0.identity.pid < $1.identity.pid }
+                return $0.identity.key < $1.identity.key
+            }
+            sortedCatalog = (generation, processes)
+            sorted = processes
         }
         DispatchQueue.main.async {
             if let expiredSelection, self.focusedProcess == expiredSelection {
                 self.focusedProcess = nil
             }
             self.timeline = points
-            if self.historyProcesses != sorted {
+            if let sorted, self.historyProcesses != sorted {
                 self.historyProcesses = sorted
             }
         }

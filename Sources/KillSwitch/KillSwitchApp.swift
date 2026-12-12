@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         AppIconSetup.apply()
+        AppNotifications.shared.prepare()
         NSApp.activate(ignoringOtherApps: true)
         screenTimeMonitor.start()
         ResourceMonitor.shared.start()

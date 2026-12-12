@@ -22,6 +22,9 @@ public struct ActivityProcessCatalog {
     public static let terminatedRetention: TimeInterval = 21_600
     public private(set) var records: [ActivityProcessIdentity: ActivityProcessRecord] = [:]
     public private(set) var needsPruning = false
+    /// Changes only when a process is added, removed, or renamed, so callers can cache
+    /// derived lists instead of rebuilding them every sample.
+    public private(set) var descriptorGeneration = 0
     private var pending: [ActivityProcessIdentity: ActivityProcessRecord] = [:]
     private var restored: Set<ActivityProcessIdentity> = []
     private var lastSampleIdentities: Set<ActivityProcessIdentity> = []
@@ -39,13 +42,16 @@ public struct ActivityProcessCatalog {
             let identity = record.process.id
             guard records[identity] == nil, pending[identity] == nil else { continue }
             records[identity] = record
+            descriptorGeneration &+= 1
             if record.terminatedAt == nil { restored.insert(identity) }
         }
     }
 
     public mutating func resetKeepingLiveProcesses() {
         let liveRecords = lastSampleIdentities.compactMap { records[$0] }
+        let generation = descriptorGeneration
         self = ActivityProcessCatalog()
+        descriptorGeneration = generation &+ 1
         for record in liveRecords {
             update(record)
             lastSampleIdentities.insert(record.process.id)
@@ -95,6 +101,7 @@ public struct ActivityProcessCatalog {
             records.removeValue(forKey: identity)
             restored.remove(identity)
             needsPruning = true
+            descriptorGeneration &+= 1
         }
         let cutoff = now.addingTimeInterval(-ActivityHistoryStore.retention)
         // Retain expired changes for retry, but not beyond the database's own history window.
@@ -121,6 +128,7 @@ public struct ActivityProcessCatalog {
     }
 
     private mutating func update(_ record: ActivityProcessRecord) {
+        if records[record.process.id]?.process != record.process { descriptorGeneration &+= 1 }
         records[record.process.id] = record
         pending[record.process.id] = record
     }

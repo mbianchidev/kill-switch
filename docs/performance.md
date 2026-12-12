@@ -40,7 +40,7 @@ never start Dev cleanup, updates, startup changes, folder alerts, maintenance,
 or privileged diagnostics, and use isolated cleanup preferences.
 
 Live scenarios run the real resource sampler and its read-only collectors
-(`ps`, `nettop`, `netstat`, and for Energy `top`, `pmset`, and IOKit battery
+(`ps`, `nettop`, the interface MIB sysctl, and for Energy `top`, `pmset`, and IOKit battery
 reads). Their history database is written only to a private, user-owned
 `killswitch-footprint-history-*` directory that the harness creates and
 removes; the probe refuses any other location. `live-history` first seeds that

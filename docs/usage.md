@@ -665,8 +665,10 @@ integration-owned ports without overwriting user-edited ports.
 
 ## CPU watchdog
 
-The **Watchdog** tab sends native notifications after consecutive high-CPU
-observations of parent-collapsed processes.
+The **Watchdog** tab sends native notifications, shown with the KillSwitch
+icon, after consecutive high-CPU observations of parent-collapsed processes.
+KillSwitch asks for notification permission at first launch; manage it in
+**System Settings > Notifications > KillSwitch**.
 
 | Setting | Default | Choices |
 | --- | --- | --- |

@@ -43,10 +43,16 @@ and the synthetic probe build's `--interface-checks` instead.
   `NSWorkspace` sleep, display, and session notifications, drive screen-time
   tracking without recording app, website, or input histories.
 - **Native process and resource APIs:** `libproc`, Mach CPU/VM statistics, and
-  IOKit provide low-overhead CPU, memory, disk, and power data. `top`, `nettop`,
-  `netstat`, and `pmset` run only for metrics that require them. See
+  IOKit provide low-overhead CPU, memory, disk, and power data; the interface MIB
+  sysctl supplies network totals. `top`, `nettop`, and `pmset` run only for
+  metrics that require them. See
   [resource data sources and restrictions](system-diagnostics.md#resources).
-- **`osascript`:** native notifications and administrator-authorized diagnostics.
+- **User Notifications:** the app bundle posts watchdog, folder, Dev cleanup,
+  and break notifications with the KillSwitch icon, asking for permission at
+  first launch. A standalone binary, which has no bundle identifier, falls back
+  to `osascript`. If notifications are turned off for KillSwitch in System
+  Settings, alerts stay in the app and are not rerouted.
+- **`osascript`:** standalone-binary notifications and administrator-authorized diagnostics.
 - **Software inventory commands:** the user's own `brew` for Homebrew, `spctl`
   for Gatekeeper assessments, `softwareupdate --list`, and the unprivileged
   `fdesetup`, `socketfilterfw`, `spctl --status`, and `csrutil status` reads.
@@ -179,7 +185,7 @@ results for removed, paused, or replaced work are ignored. Root permission
 failures are tracked separately from denied entries so the Full Disk Access
 action stays visible. Folder paths keep the unified log's default private
 redaction. Probe builds back the shared monitor with an empty, isolated
-defaults suite. Notifications use the same `osascript`
+defaults suite. Notifications use the same shared
 path as the watchdog. The in-app banner is a leaf view above the native page
 host; it observes the monitor without making `ContentView` observe updates.
 Opening the visible Folder alerts page acknowledges banner alerts.

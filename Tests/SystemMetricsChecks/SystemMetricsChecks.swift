@@ -14,7 +14,6 @@ struct SystemMetricsChecks {
         if !CommandLine.arguments.contains("--table-query-checks") {
             checkTopParsing()
             checkNetworkProcessParsing()
-            checkNetworkTotalsParsing()
             checkBatteryPressureAndAssertions()
             checkByteAndDurationParsing()
             checkPSProcessParsing()
@@ -24,6 +23,7 @@ struct SystemMetricsChecks {
             checkSystemHealth()
             checkResourceChartScales()
             checkActivityHistory()
+            checkCatalogDescriptorGeneration()
             checkProcessInspection()
             checkDeveloperListeners()
             checkNetworkDestinations()
@@ -100,25 +100,6 @@ struct SystemMetricsChecks {
         check(result[35850]?.sentPackets == 10, "nettop sent packets")
         check(result[35850]?.sentBytes == 3604, "nettop sent bytes")
         check(result[35705]?.sentBytes == 904_214_811, "nettop final row")
-    }
-
-    private static func checkNetworkTotalsParsing() {
-        let output = """
-        Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll
-        lo0        16384 <Link#1>                       100     0 1000  200     0 2000 0
-        lo0        16384 127           127.0.0.1        100     - 1000  200     - 2000 -
-        en0        1500  <Link#11>   00:00:00:00:00:00 300     0 4000  500     0 6000 0
-        utun0      1500  <Link#15>                      7       0 8000  9       0 10000 0
-        """
-
-        guard let totals = SystemMetricsParser.parseNetworkTotals(output) else {
-            check(false, "netstat totals exist")
-            return
-        }
-        check(totals.receivedPackets == 407, "netstat unique received packets")
-        check(totals.receivedBytes == 13_000, "netstat unique received bytes")
-        check(totals.sentPackets == 709, "netstat unique sent packets")
-        check(totals.sentBytes == 18_000, "netstat unique sent bytes")
     }
 
     private static func checkBatteryPressureAndAssertions() {
