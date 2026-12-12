@@ -376,6 +376,36 @@ stated otherwise.
   `git worktree remove` without `--force`, after a fresh check; Git refuses
   worktrees with changes or untracked files. This deletes the folder, including
   its ignored files, and keeps the branch.
+- **Stale worktrees:** **Preview** lists whole linked worktrees under the agent
+  roots and of repositories directly inside the repository roots (including
+  project-local ones such as Claude Code's `.claude/worktrees`) that match an
+  enabled rule:
+  - **Merged PR** (on): a merged pull request whose head is the worktree's
+    HEAD, read with your `gh` login.
+  - **Unused for** 30 days (on; 7, 14, 30, 60, or 90): no Git activity and no
+    changed file at the top of the worktree. macOS does not reliably record
+    when files are read, so this measures changes; running processes protect
+    a worktree separately.
+  - **Remote branch deleted** (on): the branch's upstream shows as gone since
+    your last `git fetch --prune`. KillSwitch never fetches.
+  - **Closed without merging** (off).
+
+  Uncommitted or untracked files, commits not on any remote (unless a merged
+  PR at that exact head proves they shipped), open PRs, locked worktrees, a
+  process working in it or holding files open, an active agent session,
+  prewarm worktrees, and paths outside your home folder always protect a
+  worktree. **Remove…** judges it again and runs `git worktree remove` without
+  `--force`, deleting the folder and its ignored files. With **Also delete the
+  local branch** (on), `git branch -d` follows; Git keeps unmerged branches.
+  A squash-merged branch, which Git calls unmerged, is deleted only while it
+  still points at the merged PR's verified head (GitHub keeps that commit).
+  **Missing worktrees** are Git's records of worktree folders that are gone;
+  **Prune…** runs `git worktree prune` for that repository after checking that
+  every missing entry is still the approved one. Entries outside your home
+  folder (possibly an unmounted volume) or locked keep the whole repository
+  from being pruned. **Branches whose remote branch was deleted** lists local
+  branches with no worktree whose commits are all on a remote, or shipped in a
+  verified merged PR; **Delete…** uses the same branch rules.
 - **Archives in agent worktrees:** untracked archives idle for the chosen hours
   (24 by default) and not open.
 - **Installed disk images:** DMGs at the top level of `~/Downloads` and
@@ -386,7 +416,13 @@ stated otherwise.
   (14 by default).
 - **Tool caches:** clears Homebrew, Go, npm, uv, pnpm, Yarn, pip, Playwright,
   and Cargo caches with each tool's own command. A cache is kept while a
-  program that uses it runs.
+  program that uses it runs. **Unavailable Xcode simulators** runs `xcrun
+  simctl delete unavailable` (only devices whose runtime is gone; kept while
+  Simulator runs; the size shown is all simulator data). **Docker** runs
+  `docker system prune --force --filter until=720h`: stopped containers,
+  dangling images, unused networks, and build cache older than 30 days.
+  Volumes and running containers stay, Docker must be running, and its size
+  is shown as unknown because the data lives in Docker's VM disk.
 - **Trash:** counts items and empties the Trash through Finder after a separate
   confirmation. This deletes everything there, including items you moved
   yourself. Finder may ask for Automation permission.
@@ -401,7 +437,11 @@ stated otherwise.
   counts and sizes are kept, for 24 hours.
 - **Settings** (collapsed, with a one-line summary) holds the roots and idle
   times. Agent session and worktree roots default to
-  `~/.copilot/session-state` and `~/workspace/copilot-worktrees`; repository
+  `~/.copilot/session-state` and `~/workspace/copilot-worktrees`. **Presets**
+  adds other coding agents' folders that exist on this Mac: Claude Code
+  (`~/.claude-worktrees`, `~/.claude/worktrees`), Codex (`~/.codex/worktrees`,
+  its default `$CODEX_HOME`), Cursor (`~/.cursor/worktrees`), and Conductor
+  (`~/conductor/workspaces`). Repository
   roots default to existing `~/Projects`, `~/workspace`, `~/Developer`, `~/src`,
   and `~/code`. Add or remove roots inside your home folder; `~/Downloads`,
   `~/Library`, and the Trash are refused. **Reset to defaults** restores them.
@@ -409,8 +449,11 @@ stated otherwise.
   refused location is skipped. Changing roots discards earlier previews and
   scans.
 
-Every merged-artifact run appends paths, sizes, PRs, protected and skipped
-reasons, and errors to `~/.copilot/logs/merged-artifact-cleanup.jsonl`. The log
+Every merged-artifact run, worktree removal, branch deletion, and prune
+appends paths, sizes, PRs, reasons, and errors to
+`~/.copilot/logs/merged-artifact-cleanup.jsonl`. The same stale worktree
+preview and actions are available headless; see the
+[CLI guide](cli.md#stale-worktrees). The log
 rotates at 5 MB and keeps two older copies. Repository pulls are not part of
 Maintenance.
 

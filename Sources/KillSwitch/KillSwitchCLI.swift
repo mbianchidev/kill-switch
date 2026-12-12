@@ -27,6 +27,7 @@ enum KillSwitchCLI {
     }
 
     static func run(arguments: [String]) -> Int32 {
+        if arguments.first == "maintenance" { return MaintenanceCLI.run(arguments: arguments) }
         do {
             let command = try DevCleanupCLIParser.parse(arguments)
             let preferences = DevCleanupPreferences()
@@ -86,7 +87,7 @@ enum KillSwitchCLI {
         FileHandle.standardOutput.write(Data([0x0A]))
     }
 
-    private static func writeError(code: String, message: String) {
+    static func writeError(code: String, message: String) {
         let response = ErrorEnvelope(error: ErrorResponse(code: code, message: message))
         do {
             let encoder = JSONEncoder()

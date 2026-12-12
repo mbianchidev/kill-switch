@@ -21,12 +21,13 @@ final class MaintenanceMonitor: ObservableObject {
 #endif
 
     enum Step: String, CaseIterable, Identifiable {
-        case mergedArtifacts, archives, diskImages, buildOutput, caches, trash
+        case mergedArtifacts, staleWorktrees, archives, diskImages, buildOutput, caches, trash
         var id: Self { self }
 
         var title: String {
             switch self {
             case .mergedArtifacts: return "Merged PR artifacts"
+            case .staleWorktrees: return "Stale worktrees"
             case .archives: return "Archives in agent worktrees"
             case .diskImages: return "Installed disk images"
             case .buildOutput: return "Idle build output"
@@ -41,6 +42,7 @@ final class MaintenanceMonitor: ObservableObject {
     @Published private(set) var busyStep: Step?
     @Published private(set) var mergedPlan: MergedArtifactPlan?
     @Published private(set) var mergedResult: MaintenanceApplyResult?
+    @Published private(set) var staleWorktreePlan: StaleWorktreePlan?
     @Published private(set) var archiveScan: TrashScan?
     @Published private(set) var diskImageScan: TrashScan?
     @Published private(set) var buildScan: TrashScan?
@@ -133,6 +135,16 @@ final class MaintenanceMonitor: ObservableObject {
         save(updated)
     }
 
+    /// Adds a coding agent's folders that exist on this Mac as agent roots.
+    func addPreset(_ preset: AgentRootPreset) {
+        let existing = preset.paths(home: home).filter { FileManager.default.fileExists(atPath: $0) }
+        guard !existing.isEmpty else {
+            report("\(preset.title): none of its folders exist (\(preset.relativePaths.map { "~/" + $0 }.joined(separator: ", "))).")
+            return
+        }
+        existing.forEach { addRoot(URL(fileURLWithPath: $0), repository: false) }
+    }
+
     func resetRoots() {
         var updated = settings
         let defaults = MaintenanceSettings.defaults(home: home)
@@ -172,9 +184,23 @@ final class MaintenanceMonitor: ObservableObject {
         save(updated)
     }
 
+    func setStaleWorktrees(rules: StaleWorktreeRules? = nil, idleDays: Int? = nil, deleteBranch: Bool? = nil) {
+        var updated = settings
+        if let rules { updated.staleWorktreeRules = rules }
+        if let idleDays { updated.staleWorktreeIdleDays = max(1, idleDays) }
+        if let deleteBranch { updated.deleteBranchWithWorktree = deleteBranch }
+        if updated.staleWorktreeRules != settings.staleWorktreeRules || updated.staleWorktreeIdleDays != settings.staleWorktreeIdleDays {
+            staleWorktreePlan = nil
+        }
+        save(updated)
+    }
+
     private func save(_ updated: MaintenanceSettings) {
         do {
             try settingsStore.save(updated)
+            if updated.artifactRoots != settings.artifactRoots || updated.repositoryRoots != settings.repositoryRoots {
+                staleWorktreePlan = nil
+            }
             if updated.artifactRoots != settings.artifactRoots {
                 artifactRootsGeneration += 1
                 mergedPlan = nil
@@ -295,6 +321,114 @@ final class MaintenanceMonitor: ObservableObject {
         }
     }
 
+    // MARK: Stale worktrees
+
+    func previewStaleWorktrees() {
+        let settings = settings
+        let generations = (artifactRootsGeneration, repositoryRootsGeneration)
+        perform(.staleWorktrees) {
+            StaleWorktreePlanner(settings: settings).plan()
+        } finish: { monitor, plan in
+            guard (monitor.artifactRootsGeneration, monitor.repositoryRootsGeneration) == generations,
+                  monitor.settings.staleWorktreeRules == settings.staleWorktreeRules,
+                  monitor.settings.staleWorktreeIdleDays == settings.staleWorktreeIdleDays else {
+                monitor.message = "Maintenance settings changed during the preview. Preview again."
+                return
+            }
+            monitor.staleWorktreePlan = plan
+            plan.errors.forEach { monitor.report($0) }
+            monitor.message = plan.isEmpty
+                ? "\(Step.staleWorktrees.title): nothing is stale in \(plan.repositories.count) repositor(ies); \(plan.protected.count) protected, \(plan.skipped.count) skipped."
+                : "\(Step.staleWorktrees.title): \(plan.worktrees.count) worktree(s), \(plan.prunable.count) missing worktree(s), and \(plan.branches.count) branch(es) need your approval."
+        }
+    }
+
+    func removeStaleWorktree(_ candidate: StaleWorktreeCandidate, deleteBranch: Bool) {
+        let settings = settings
+        let auditURL = auditLogURL
+        perform(.staleWorktrees) {
+            let outcome = StaleWorktreePlanner(settings: settings).removeWorktree(candidate, deleteBranch: deleteBranch)
+            let result: String
+            switch outcome {
+            case .success(let removal): result = removal.message
+            case .failure(let error): result = "kept: \(error.localizedDescription)"
+            }
+            return (outcome, Self.audit(StaleWorktreeAuditRecord(timestamp: Date(), task: "stale-worktree-removal", path: candidate.path,
+                                                                 branch: candidate.branch, reasons: candidate.reasons.map(\.title), result: result), to: auditURL))
+        } finish: { monitor, output in
+            if let auditError = output.1 { monitor.report(auditError) }
+            switch output.0 {
+            case .success(let removal):
+                monitor.message = removal.message
+                monitor.staleWorktreePlan?.worktrees.removeAll { $0.path == candidate.path }
+                monitor.mergedPlan?.worktreeCandidates.removeAll { $0.path == candidate.path }
+                monitor.mergedPlan?.artifacts.removeAll { $0.owner.path == candidate.path }
+            case .failure(let error):
+                monitor.report("The worktree was kept: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func deleteStaleBranch(_ candidate: StaleBranchCandidate) {
+        let settings = settings
+        let auditURL = auditLogURL
+        perform(.staleWorktrees) {
+            let outcome = StaleWorktreePlanner(settings: settings).deleteBranch(candidate)
+            let result: String
+            switch outcome {
+            case .success(let text): result = text
+            case .failure(let error): result = "kept: \(error.localizedDescription)"
+            }
+            return (outcome, Self.audit(StaleWorktreeAuditRecord(timestamp: Date(), task: "stale-branch-deletion", path: candidate.mainCheckout,
+                                                                 branch: candidate.branch, reasons: ["\(candidate.upstream) deleted"], result: result), to: auditURL))
+        } finish: { monitor, output in
+            if let auditError = output.1 { monitor.report(auditError) }
+            switch output.0 {
+            case .success(let text):
+                monitor.message = text
+                monitor.staleWorktreePlan?.branches.removeAll { $0.id == candidate.id }
+            case .failure(let error):
+                monitor.report("Branch \(candidate.branch) was kept: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func pruneWorktrees(mainCheckout: String) {
+        let settings = settings
+        let auditURL = auditLogURL
+        let approved = staleWorktreePlan?.prunable.filter { $0.mainCheckout == mainCheckout } ?? []
+        guard !approved.isEmpty else { return }
+        perform(.staleWorktrees) {
+            let outcome = StaleWorktreePlanner(settings: settings).prune(mainCheckout: mainCheckout, approved: approved)
+            let result: String
+            switch outcome {
+            case .success(let text): result = text
+            case .failure(let error): result = "kept: \(error.localizedDescription)"
+            }
+            return (outcome, Self.audit(StaleWorktreeAuditRecord(timestamp: Date(), task: "missing-worktree-prune", path: mainCheckout,
+                                                                 branch: nil, reasons: approved.map(\.path), result: result), to: auditURL))
+        } finish: { monitor, output in
+            if let auditError = output.1 { monitor.report(auditError) }
+            switch output.0 {
+            case .success(let text):
+                monitor.message = text
+                monitor.staleWorktreePlan?.prunable.removeAll { $0.mainCheckout == mainCheckout }
+            case .failure(let error):
+                monitor.report("Nothing was pruned: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Appends an audit record and returns a message when it could not be written.
+    nonisolated private static func audit<Record: Encodable>(_ record: Record, to url: URL) -> String? {
+        do {
+            try MaintenanceAuditLog(url: url).append(record)
+            return nil
+        } catch {
+            return "The audit record could not be written: \(error.localizedDescription)"
+        }
+    }
+
     // MARK: Skill steps
 
     func scan(_ step: Step) {
@@ -331,6 +465,8 @@ final class MaintenanceMonitor: ObservableObject {
             }
         case .mergedArtifacts:
             previewMergedArtifacts()
+        case .staleWorktrees:
+            previewStaleWorktrees()
         }
     }
 
@@ -380,7 +516,7 @@ final class MaintenanceMonitor: ObservableObject {
                 monitor.caches = statuses
                 let after = statuses.first { $0.cache.id == cache.cache.id }?.sizeBytes ?? 0
                 let freed = before > after ? before - after : 0
-                monitor.message = "\(cache.cache.title): \(formatBytes(freed)) cleared."
+                monitor.message = cache.cache.measuresSize ? "\(cache.cache.title): \(formatBytes(freed)) cleared." : "\(cache.cache.title): cleared."
                 monitor.record(MaintenanceRunSummary(date: Date(), task: cache.cache.title, mode: "apply", trashedCount: 1,
                                                      trashedBytes: freed, protectedCount: 0, errorCount: 0))
             case .failure(let error):
@@ -588,6 +724,18 @@ extension MaintenanceMonitor {
                                                       repository: "synthetic-owner/demo", pullRequest: 41, head: "abc", branch: "feature-a")]
         plan.sessionCandidates = [SessionCandidate(directory: "/synthetic/.copilot/session-state/archived", repository: "synthetic-owner/demo", pullRequest: 40)]
         mergedPlan = plan
+        var stale = StaleWorktreePlan(createdAt: now)
+        stale.repositories = ["/synthetic/src/demo"]
+        stale.worktrees = [StaleWorktreeCandidate(
+            path: "/synthetic/src/demo-old-spike", mainCheckout: "/synthetic/src/demo", branch: "spike-a", head: "def",
+            repository: "synthetic-owner/demo", reasons: [.idle(days: 45), .upstreamGone("origin/spike-a")], pullRequest: nil,
+            pullRequestURL: nil, lastUsed: now.addingTimeInterval(-45 * 86_400), mergedHeadVerified: false
+        )]
+        stale.prunable = [PrunableWorktree(path: "/synthetic/src/demo-deleted", mainCheckout: "/synthetic/src/demo", reason: "gitdir file points to non-existent location")]
+        stale.branches = [StaleBranchCandidate(mainCheckout: "/synthetic/src/demo", branch: "fix-b", head: "123", upstream: "origin/fix-b",
+                                               repository: "synthetic-owner/demo", pullRequest: 39, mergedHeadVerified: true)]
+        stale.protected = [MaintenanceFinding(path: "/synthetic/src/demo-wip", reason: "2 commit(s) are not on any remote")]
+        staleWorktreePlan = stale
         history = [
             MaintenanceRunSummary(date: now.addingTimeInterval(-3_600), task: Step.mergedArtifacts.title, mode: "scheduled",
                                   trashedCount: 4, trashedBytes: 2_300_000_000, protectedCount: 3, errorCount: 0),

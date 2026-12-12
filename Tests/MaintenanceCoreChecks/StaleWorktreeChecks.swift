@@ -35,6 +35,18 @@ extension CheckRunner {
               && caches.contains { $0.id == "docker" && !$0.measuresSize
                   && $0.clearing == .command(tool: "docker", arguments: ["system", "prune", "--force", "--filter", "until=720h"], whileRunning: nil) },
               "simulator and Docker cleanups use each tool's own command and never prune volumes")
+        func parsed(_ arguments: String) -> MaintenanceCLICommand? {
+            try? MaintenanceCLIParser.parse(arguments.split(separator: " ").map(String.init))
+        }
+        check(parsed("maintenance worktrees --json") == .listWorktrees
+              && parsed("maintenance worktrees remove --path ~/w --yes --json") == .removeWorktree(path: "~/w", deleteBranch: true)
+              && parsed("maintenance worktrees remove --json --keep-branch --yes --path /w") == .removeWorktree(path: "/w", deleteBranch: false)
+              && parsed("maintenance worktrees prune --repository /r --yes --json") == .pruneWorktrees(repository: "/r"),
+              "parses the maintenance worktrees commands")
+        check(parsed("maintenance worktrees remove --path /w --json") == nil && parsed("maintenance worktrees prune --repository /r --json") == nil
+              && parsed("maintenance worktrees") == nil && parsed("maintenance worktrees --json --yes") == nil
+              && parsed("maintenance worktrees remove --path /w --path /x --yes --json") == nil && parsed("maintenance worktrees delete --json") == nil,
+              "changes require --yes and malformed commands are refused")
     }
 
     private func staleEnvironment(home: SyntheticHome, runner: ScriptedRunner) -> StaleWorktreePlanner.Environment {

@@ -26,6 +26,27 @@ private enum WorktreeFields {
     static let all = [path, branch, repository, pullRequest]
 }
 
+private enum StaleWorktreeFields {
+    static let path = TableField<StaleWorktreeCandidate>.text("path", title: "Worktree", aliases: ["worktree"]) { $0.path }
+    static let branch = TableField<StaleWorktreeCandidate>.text("branch", title: "Branch") { $0.branch ?? "detached" }
+    static let reason = TableField<StaleWorktreeCandidate>.text("reason", title: "Why stale", aliases: ["rule"]) { $0.reasonSummary }
+    static let lastUsed = TableField<StaleWorktreeCandidate>.date("used", title: "Last changed", aliases: ["lastUsed"]) { $0.lastUsed }
+    static let all = [path, branch, reason, lastUsed]
+}
+
+private enum PrunableFields {
+    static let path = TableField<PrunableWorktree>.text("path", title: "Missing folder", aliases: ["worktree"]) { $0.path }
+    static let repository = TableField<PrunableWorktree>.text("repository", title: "Repository", aliases: ["repo"]) { $0.mainCheckout }
+    static let all = [path, repository]
+}
+
+private enum StaleBranchFields {
+    static let branch = TableField<StaleBranchCandidate>.text("branch", title: "Branch") { $0.branch }
+    static let repository = TableField<StaleBranchCandidate>.text("repository", title: "Repository", aliases: ["repo"]) { $0.mainCheckout }
+    static let upstream = TableField<StaleBranchCandidate>.text("upstream", title: "Deleted upstream") { $0.upstream }
+    static let all = [branch, repository, upstream]
+}
+
 private enum SessionFields {
     static let path = TableField<SessionCandidate>.text("path", title: "Session", aliases: ["session", "directory"]) { $0.directory }
     static let repository = TableField<SessionCandidate>.text("repository", title: "Repository", aliases: ["repo"]) { $0.repository }
@@ -45,7 +66,9 @@ private enum TrashCandidateFields {
 private enum CacheFields {
     static let name = TableField<ToolCacheStatus>.text("cache", title: "Cache", aliases: ["name", "tool"]) { $0.cache.title }
     static let path = TableField<ToolCacheStatus>.text("path", title: "Path") { $0.cache.paths.first }
-    static let size = TableField<ToolCacheStatus>.number("size", title: "Size", unit: .bytes) { bytesValue($0.sizeBytes) }
+    static let size = TableField<ToolCacheStatus>.number("size", title: "Size", unit: .bytes) {
+        (status: ToolCacheStatus) -> Decimal? in status.cache.measuresSize ? bytesValue(status.sizeBytes) : nil
+    }
     static let state = TableField<ToolCacheStatus>.text("state", title: "State", aliases: ["status"], values: ["Ready", "Kept"], searchable: false) {
         $0.blocker == nil ? "Ready" : "Kept"
     }
@@ -82,6 +105,9 @@ private enum MaintenanceConfirmation: Identifiable {
     case applyMerged(count: Int, bytes: UInt64)
     case trashStep(MaintenanceMonitor.Step, count: Int, bytes: UInt64)
     case removeWorktree(WorktreeCandidate)
+    case removeStaleWorktree(StaleWorktreeCandidate, deleteBranch: Bool)
+    case deleteStaleBranch(StaleBranchCandidate)
+    case pruneWorktrees(mainCheckout: String, count: Int)
     case clearCache(ToolCacheStatus)
     case emptyTrash(Int?)
     case enableTrashSchedule(days: Int)
@@ -91,6 +117,9 @@ private enum MaintenanceConfirmation: Identifiable {
         case .applyMerged: return "merged"
         case .trashStep(let step, _, _): return "step-\(step.rawValue)"
         case .removeWorktree(let candidate): return "worktree-\(candidate.path)"
+        case .removeStaleWorktree(let candidate, _): return "stale-\(candidate.path)"
+        case .deleteStaleBranch(let candidate): return "branch-\(candidate.id)"
+        case .pruneWorktrees(let main, _): return "prune-\(main)"
         case .clearCache(let cache): return "cache-\(cache.id)"
         case .emptyTrash: return "trash"
         case .enableTrashSchedule: return "trash-schedule"
@@ -115,6 +144,7 @@ struct MaintenanceView: View {
                 }
                 if let warning = monitor.settingsWarning { NoticeBanner(message: warning) }
                 mergedCard
+                staleWorktreesCard
                 stepCard(.archives, scan: monitor.archiveScan,
                          summary: "Untracked archives in agent worktrees, idle for \(monitor.settings.archiveIdleHours) hours and not open.",
                          detail: "Covers .zip, .tar.gz, .7z, and similar archives. Tracked archives and session history are never touched.")
@@ -297,6 +327,162 @@ struct MaintenanceView: View {
         findings("Skipped", plan.skipped, key: "merged-skipped")
     }
 
+    // MARK: Stale worktrees
+
+    private var staleWorktreesCard: some View {
+        let settings = monitor.settings
+        return card(
+            .staleWorktrees, icon: "arrow.triangle.branch",
+            summary: "Whole worktrees that are merged, unused for \(settings.staleWorktreeIdleDays) days, or whose remote branch was deleted, plus missing worktrees and gone branches. Everything waits for your approval.",
+            detail: "Worktrees under the agent and repository roots are checked. Uncommitted or unpushed work, locked worktrees, open PRs, running processes, open files, and active agent sessions always protect a worktree. Unused means no Git activity or file changes: macOS does not reliably record reads."
+        ) {
+            Button("Preview") { monitor.previewStaleWorktrees() }
+                .disabled(monitor.isBusy || !allowsOperations)
+                .help("Build the exact list without changing anything")
+        } content: {
+            HStack(spacing: 12) {
+                ruleToggle("Merged PR", \.mergedPullRequest, help: "A merged pull request whose head is the worktree's HEAD. Checked read-only with your gh account.")
+                HStack(spacing: 4) {
+                    ruleToggle("Unused for", \.idle, help: "No Git activity and no changed files at the top of the worktree for this long.")
+                    Picker("Unused for", selection: Binding(get: { settings.staleWorktreeIdleDays }, set: { monitor.setStaleWorktrees(idleDays: $0) })) {
+                        ForEach(MaintenanceSettings.staleWorktreeIdleOptions, id: \.self) { Text("\($0) days").tag($0) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 90)
+                    .disabled(!settings.staleWorktreeRules.idle)
+                }
+                ruleToggle("Remote branch deleted", \.upstreamGone, help: "Its upstream is gone after your last fetch with pruning. KillSwitch never fetches.")
+                ruleToggle("Closed without merging", \.closedPullRequest, help: "Off by default: the work was never merged. Unpushed commits still protect it.")
+                Spacer(minLength: 0)
+            }
+            .controlSize(.small)
+            Toggle("Also delete the local branch", isOn: Binding(
+                get: { settings.deleteBranchWithWorktree }, set: { monitor.setStaleWorktrees(deleteBranch: $0) }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .help("Runs git branch -d, which refuses unmerged branches. A squash-merged branch is deleted only while it still points at the merged PR's verified head.")
+            if let plan = monitor.staleWorktreePlan { stalePlanDetails(plan) }
+        }
+    }
+
+    private func ruleToggle(_ title: String, _ rule: WritableKeyPath<StaleWorktreeRules, Bool>, help: String) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { monitor.settings.staleWorktreeRules[keyPath: rule] },
+            set: { enabled in
+                var rules = monitor.settings.staleWorktreeRules
+                rules[keyPath: rule] = enabled
+                monitor.setStaleWorktrees(rules: rules)
+            }
+        ))
+        .toggleStyle(.checkbox)
+        .help(help)
+    }
+
+    @ViewBuilder
+    private func stalePlanDetails(_ plan: StaleWorktreePlan) -> some View {
+        if !plan.isComplete {
+            NoticeBanner(message: "The preview is incomplete, so some worktrees were not judged: \(plan.errors.joined(separator: " "))")
+        }
+        Text("Preview \(plan.createdAt.formatted(date: .omitted, time: .shortened)): \(plan.repositories.count) repositor(ies), \(plan.worktrees.count) stale worktree(s), \(plan.prunable.count) missing, \(plan.branches.count) gone branch(es), \(plan.protected.count) protected, \(plan.skipped.count) skipped")
+            .font(.system(size: 12, weight: .semibold))
+        if !plan.worktrees.isEmpty {
+            EmbeddedDataTable(
+                plan.worktrees, fields: StaleWorktreeFields.all, sortedBy: TableComparator(field: StaleWorktreeFields.lastUsed),
+                state: tableStates, key: "stale-worktrees",
+                identity: \.id, prompt: "Search worktrees, branches, or reasons"
+            ) {
+                TableColumn("Worktree", sortUsing: TableComparator(field: StaleWorktreeFields.path)) { candidate in
+                    Label { pathText(candidate.path) } icon: { Image(systemName: "folder.badge.minus").foregroundColor(.orange) }
+                }
+                .width(min: 160, ideal: 280)
+                TableColumn("Branch", sortUsing: TableComparator(field: StaleWorktreeFields.branch)) { candidate in
+                    Text(candidate.branch ?? "detached").font(.system(size: 11, design: .monospaced)).lineLimit(1)
+                        .copyOnClick(candidate.branch ?? candidate.head, label: "branch")
+                }
+                .width(min: 80, ideal: 140)
+                TableColumn("Why stale", sortUsing: TableComparator(field: StaleWorktreeFields.reason)) { candidate in
+                    if let number = candidate.pullRequest, let repository = candidate.repository {
+                        HStack(spacing: 4) {
+                            Text(candidate.reasonSummary).font(.system(size: 11)).lineLimit(1).help(candidate.reasonSummary)
+                            pullRequestLink(repository, number, candidate.pullRequestURL)
+                        }
+                    } else {
+                        Text(candidate.reasonSummary).font(.system(size: 11)).lineLimit(1).help(candidate.reasonSummary)
+                    }
+                }
+                .width(min: 120, ideal: 220)
+                TableColumn("Last changed", sortUsing: TableComparator(field: StaleWorktreeFields.lastUsed)) { candidate in
+                    Text(candidate.lastUsed.formatted(date: .abbreviated, time: .omitted)).font(.system(size: 11, design: .monospaced))
+                }
+                .width(min: 70, ideal: 90)
+                TableColumn("Actions") { candidate in
+                    HStack(spacing: 6) {
+                        revealButton(candidate.path)
+                        Button("Remove…") { confirmation = .removeStaleWorktree(candidate, deleteBranch: monitor.settings.deleteBranchWithWorktree) }
+                            .controlSize(.small)
+                            .disabled(monitor.isBusy || !allowsOperations)
+                            .help("Runs git worktree remove without --force after judging it again")
+                    }
+                }
+                .width(min: 110, ideal: 110)
+            }
+        }
+        if !plan.prunable.isEmpty {
+            HStack {
+                Text("Missing worktrees").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                ForEach(Array(Set(plan.prunable.map(\.mainCheckout))).sorted(), id: \.self) { main in
+                    Button("Prune \((main as NSString).lastPathComponent)…") {
+                        confirmation = .pruneWorktrees(mainCheckout: main, count: plan.prunable.filter { $0.mainCheckout == main }.count)
+                    }
+                    .controlSize(.small)
+                    .disabled(monitor.isBusy || !allowsOperations)
+                    .help("Runs git worktree prune in \(main); only Git's records of folders that are gone are removed")
+                }
+            }
+            EmbeddedDataTable(
+                plan.prunable, fields: PrunableFields.all, sortedBy: TableComparator(field: PrunableFields.path),
+                state: tableStates, key: "stale-prunable",
+                identity: \.id, prompt: "Search missing folders or repositories"
+            ) {
+                TableColumn("Missing folder", sortUsing: TableComparator(field: PrunableFields.path)) { item in
+                    pathText(item.path).help(item.reason)
+                }
+                .width(min: 160, ideal: 320)
+                TableColumn("Repository", sortUsing: TableComparator(field: PrunableFields.repository)) { item in pathText(item.mainCheckout) }
+                    .width(min: 120, ideal: 220)
+            }
+        }
+        if !plan.branches.isEmpty {
+            Text("Branches whose remote branch was deleted").font(.system(size: 12, weight: .semibold))
+            EmbeddedDataTable(
+                plan.branches, fields: StaleBranchFields.all, sortedBy: TableComparator(field: StaleBranchFields.branch),
+                state: tableStates, key: "stale-branches",
+                identity: \.id, prompt: "Search branches or repositories"
+            ) {
+                TableColumn("Branch", sortUsing: TableComparator(field: StaleBranchFields.branch)) { candidate in
+                    Text(candidate.branch).font(.system(size: 11, design: .monospaced)).lineLimit(1).copyOnClick(candidate.branch, label: "branch")
+                }
+                .width(min: 100, ideal: 180)
+                TableColumn("Repository", sortUsing: TableComparator(field: StaleBranchFields.repository)) { candidate in pathText(candidate.mainCheckout) }
+                    .width(min: 120, ideal: 220)
+                TableColumn("Deleted upstream", sortUsing: TableComparator(field: StaleBranchFields.upstream)) { candidate in
+                    Text(candidate.upstream).font(.system(size: 11, design: .monospaced)).lineLimit(1)
+                }
+                .width(min: 100, ideal: 160)
+                TableColumn("Delete") { candidate in
+                    Button("Delete…") { confirmation = .deleteStaleBranch(candidate) }
+                        .controlSize(.small)
+                        .disabled(monitor.isBusy || !allowsOperations)
+                }
+                .width(min: 70, ideal: 70)
+            }
+        }
+        findings("Protected", plan.protected, key: "stale-protected")
+        findings("Skipped", plan.skipped, key: "stale-skipped")
+    }
+
     private func pullRequestLink(_ repository: String, _ number: Int, _ url: String?) -> some View {
         let target = url.flatMap(URL.init(string:)) ?? URL(string: "https://github.com/\(repository)/pull/\(number)")
         return Group {
@@ -383,7 +569,7 @@ struct MaintenanceView: View {
                         }
                         .width(min: 160, ideal: 360)
                         TableColumn("Size", sortUsing: TableComparator(field: CacheFields.size)) { cache in
-                            Text(formatBytes(cache.sizeBytes)).font(.system(size: 11, design: .monospaced))
+                            Text(cache.cache.measuresSize ? formatBytes(cache.sizeBytes) : "Unknown").font(.system(size: 11, design: .monospaced))
                         }
                         .width(min: 60, ideal: 80)
                         TableColumn("Clear") { cache in
@@ -523,7 +709,7 @@ struct MaintenanceView: View {
     private var settingsSummary: String {
         let settings = monitor.settings
         return "\(settings.artifactRoots.count) agent root(s) · \(settings.repositoryRoots.count) repository root(s) · "
-            + "archives \(settings.archiveIdleHours)h · build output \(settings.buildIdleDays)d"
+            + "archives \(settings.archiveIdleHours)h · build output \(settings.buildIdleDays)d · worktrees \(settings.staleWorktreeIdleDays)d"
     }
 
     private var settingsContent: some View {
@@ -533,9 +719,9 @@ struct MaintenanceView: View {
                 Spacer()
                 Button("Reset to defaults") { monitor.resetRoots() }.controlSize(.small).disabled(monitor.isBusy)
             }
-            rootList("Agent sessions and worktrees", detail: "Merged PR artifacts and archives are found here. Defaults: ~/.copilot/session-state and ~/workspace/copilot-worktrees.",
+            rootList("Agent sessions and worktrees", detail: "Merged PR artifacts, archives, and stale worktrees are found here. Defaults: ~/.copilot/session-state and ~/workspace/copilot-worktrees. Add other agents' folders from Presets.",
                      roots: monitor.settings.artifactRoots, repository: false)
-            rootList("Repository roots", detail: "Idle build output is found in checkouts directly inside these folders and their worktrees.",
+            rootList("Repository roots", detail: "Idle build output and stale worktrees, including project-local ones such as .claude/worktrees, are found through checkouts directly inside these folders.",
                      roots: monitor.settings.repositoryRoots, repository: true)
             HStack(spacing: 16) {
                 Picker("Archives idle for", selection: Binding(get: { monitor.settings.archiveIdleHours }, set: { monitor.setIdle(archiveHours: $0) })) {
@@ -558,6 +744,7 @@ struct MaintenanceView: View {
             HStack {
                 Text(title).font(.system(size: 12, weight: .medium))
                 Spacer()
+                if !repository { presetMenu }
                 Button {
                     chooseRoots(repository: repository)
                 } label: { Label("Add…", systemImage: "plus") }
@@ -579,6 +766,30 @@ struct MaintenanceView: View {
                 }
             }
         }
+    }
+
+    private var presetMenu: some View {
+        Menu {
+            ForEach(AgentRootPreset.all) { preset in
+                let paths = preset.paths(home: monitor.home)
+                let existing = paths.filter { FileManager.default.fileExists(atPath: $0) }
+                let added = !existing.isEmpty && existing.allSatisfy { path in
+                    monitor.settings.artifactRoots.contains { MaintenancePath.resolved($0) == MaintenancePath.resolved(path) }
+                }
+                Button(added ? "\(preset.title) (added)" : existing.isEmpty ? "\(preset.title) (not found)" : preset.title) {
+                    monitor.addPreset(preset)
+                }
+                .disabled(added || existing.isEmpty)
+                .help(([paths.map { MaintenancePath.abbreviate($0, home: monitor.home) }.joined(separator: ", ")] + [preset.note].compactMap { $0 }).joined(separator: ". "))
+            }
+        } label: {
+            Label("Presets", systemImage: "square.stack")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .controlSize(.small)
+        .disabled(monitor.isBusy)
+        .help("Add a coding agent's usual session or worktree folders that exist on this Mac")
     }
 
     // MARK: Helpers
@@ -661,6 +872,7 @@ struct MaintenanceView: View {
         case .archives: return "doc.zipper"
         case .diskImages: return "externaldrive.badge.checkmark"
         case .buildOutput: return "hammer"
+        case .staleWorktrees: return "arrow.triangle.branch"
         default: return "wrench.and.screwdriver"
         }
     }
@@ -699,10 +911,34 @@ struct MaintenanceView: View {
                 primaryButton: .destructive(Text("Remove worktree")) { monitor.removeWorktree(candidate) },
                 secondaryButton: .cancel()
             )
+        case let .removeStaleWorktree(candidate, deleteBranch):
+            let branchText = deleteBranch && candidate.branch != nil
+                ? "Then branch \(candidate.branch ?? "") is deleted with git branch -d\(candidate.mergedHeadVerified ? ", or at the merged PR's verified head if it was squash-merged" : ""); Git keeps it if it is unmerged."
+                : "Its branch is kept."
+            return Alert(
+                title: Text("Remove this worktree?"),
+                message: Text("\(candidate.path)\n\nStale because: \(candidate.reasonSummary). Runs git worktree remove without --force after judging it again; Git refuses if anything changed. This deletes the folder, including ignored files. \(branchText)"),
+                primaryButton: .destructive(Text("Remove worktree")) { monitor.removeStaleWorktree(candidate, deleteBranch: deleteBranch) },
+                secondaryButton: .cancel()
+            )
+        case .deleteStaleBranch(let candidate):
+            return Alert(
+                title: Text("Delete branch \(candidate.branch)?"),
+                message: Text("In \(candidate.mainCheckout). \(candidate.upstream) was deleted. Runs git branch -d\(candidate.mergedHeadVerified ? ", or deletes it at merged PR #\(candidate.pullRequest ?? 0)'s verified head" : ""); Git keeps an unmerged branch."),
+                primaryButton: .destructive(Text("Delete branch")) { monitor.deleteStaleBranch(candidate) },
+                secondaryButton: .cancel()
+            )
+        case let .pruneWorktrees(main, count):
+            return Alert(
+                title: Text("Prune \(count) missing worktree(s)?"),
+                message: Text("Runs git worktree prune in \(main). Only Git's records of worktree folders that are already gone are removed; no files or branches are deleted."),
+                primaryButton: .destructive(Text("Prune")) { monitor.pruneWorktrees(mainCheckout: main) },
+                secondaryButton: .cancel()
+            )
         case .clearCache(let cache):
             return Alert(
                 title: Text("Clear \(cache.cache.title)?"),
-                message: Text("\(formatBytes(cache.sizeBytes)). \(cache.cache.note ?? "It refills on demand.")"),
+                message: Text("\(cache.cache.measuresSize ? formatBytes(cache.sizeBytes) + ". " : "")\(cache.cache.note ?? "It refills on demand.")"),
                 primaryButton: .destructive(Text("Clear")) { monitor.clearCache(cache) },
                 secondaryButton: .cancel()
             )

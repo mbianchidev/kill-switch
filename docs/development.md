@@ -101,7 +101,7 @@ custom CPU, Memory, Disk, Network, and Energy process table keeps its widths in
 | [`DiskCleanupCore`](../Sources/DiskCleanupCore) | Parallel file scanning, cleanup candidates, protected-path checks, Trash operations, and folder size measurement, alert thresholds, and watched-folder persistence |
 | [`KeepAwakeCore`](../Sources/KeepAwakeCore) | IOKit power assertions, timed sessions, and resource cleanup |
 | [`InstallCore`](../Sources/InstallCore) | Binary/symlink path safety, native command execution, whole-app validation, staging, startup confirmation, and rollback |
-| [`MaintenanceCore`](../Sources/MaintenanceCore) | Merged-PR artifact planning, verification, Trash moves and audit log; agent session/worktree discovery; mac maintenance steps (archives, installed DMGs, idle build output, tool caches, Trash), settings and 24-hour summaries |
+| [`MaintenanceCore`](../Sources/MaintenanceCore) | Merged-PR artifact planning, verification, Trash moves and audit log; agent session/worktree discovery and agent root presets; stale worktree, missing worktree, and gone branch planning; mac maintenance steps (archives, installed DMGs, idle build output, tool caches, simulators, Docker, Trash), settings, CLI parsing, and 24-hour summaries |
 | [`ScreenTimeCore`](../Sources/ScreenTimeCore) | Active-time tracking, idle breaks, daily rollover, and reminder boundaries |
 | [`SoftwareInventoryCore`](../Sources/SoftwareInventoryCore) | Homebrew inventory parsing and upgrade/uninstall plans, application scanning and Gatekeeper classification, macOS update parsing, and security checks (statuses, evidence, remediation links, change detection, launchd/TCC/system-extension parsing) behind a mockable command runner |
 | [`SystemMetricsCore`](../Sources/SystemMetricsCore) | Resource/system-health parsing, continuous sampling policy, PID-safe history/rates and inspection, network destination grouping and interface addresses, system details with CPU clusters and kernel limits, HID/SMC sensor and fan decoding, PowerLog battery-history analysis, bounded project discovery, and private SQLite storage |
@@ -279,6 +279,19 @@ Repository pulls from the routine are intentionally not included. Every scan
 revalidates its roots with `MaintenanceSettings.validRoots`, and
 `MaintenanceStepEnvironment.trash` applies the same protected-path boundary
 (allowing only installed DMGs in `~/Downloads`) immediately before each move.
+
+`StaleWorktreePlanner` reads `git worktree list --porcelain -z` for the main
+checkout of every repository found under the agent roots and directly inside
+the repository roots. Candidates must be clean linked worktrees, not locked,
+not in use (`WorkspaceActivity`, shared with the merged-artifact planner), and
+match an enabled `StaleWorktreeRules` rule; without a verified merged PR at
+HEAD, `git rev-list --count HEAD --not --remotes` must be zero. Idle time is
+the newest of the checkout's Git activity, its folder, and its top-level
+entries. Every action re-runs the same judgement first: removal uses
+`git worktree remove` (never `--force`), branch deletion `git branch -d`, with
+`git update-ref -d refs/heads/<branch> <verified head>` only for a verified
+merged PR, and pruning `git worktree prune` only when every prunable entry
+of the repository was approved and its folder is still missing.
 
 `MaintenanceMonitor.shared` owns settings, the optional schedule (off by
 default; it runs merged-artifact cleanup only), and serialized work. Turning the
