@@ -4,7 +4,7 @@
 [Releases](https://github.com/mbianchidev/kill-switch/releases) |
 [Issues](https://github.com/mbianchidev/kill-switch/issues)
 
-<img width="1280" height="935" alt="Killswitch screenshot" src="https://github.com/user-attachments/assets/c8b4883a-df7f-4934-b977-b372cff3deb0" />
+<img width="1728" height="1117" alt="image" src="https://github.com/user-attachments/assets/44f3e089-c0f8-4b69-a405-0d00a37bde9a" />
 
 KillSwitch is a native macOS resource manager and menu-bar utility for developers
 managing long-running workloads, including AI-assisted development. Monitor
