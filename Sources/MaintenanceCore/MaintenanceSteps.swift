@@ -533,8 +533,7 @@ public enum IdleBuildOutputFinder {
                 scan.kept.append(MaintenanceFinding(path: checkout, reason: "it has uncommitted or untracked changes"))
                 continue
             }
-            let lastGitUse = ["HEAD", "index", "logs/HEAD"]
-                .compactMap { FileIdentity.read((state.gitDirectory as NSString).appendingPathComponent($0))?.modified }.max() ?? 0
+            let lastGitUse = state.lastGitActivity ?? 0
             let now = environment.now().timeIntervalSince1970
             if now - lastGitUse < idle {
                 scan.kept.append(MaintenanceFinding(path: checkout, reason: "used \(Int((now - lastGitUse) / 86_400)) day(s) ago"))
@@ -592,6 +591,10 @@ public struct ToolCache: Identifiable, Equatable, Sendable {
     /// Executable names whose running processes use this cache.
     public let users: [String]
     public let note: String?
+    /// False when the data lives where KillSwitch cannot measure it, such as a container VM disk.
+    public var measuresSize = true
+
+    public static let dockerUnusedHours = 30 * 24
 
     public static func definitions(home: URL) -> [ToolCache] {
         func path(_ relative: String) -> String { home.appendingPathComponent(relative).path }
@@ -620,7 +623,16 @@ public struct ToolCache: Identifiable, Equatable, Sendable {
             ToolCache(id: "cargo-registry", title: "Cargo registry and Git checkouts",
                       paths: ["registry/cache", "registry/src", "git/checkouts", "git/db"].map { path(".cargo/" + $0) },
                       clearing: .trash(subpaths: []), users: ["cargo", "rustc", "rust-analyzer"],
-                      note: "Crates download again on the next build; ~/.cargo/bin stays.")
+                      note: "Crates download again on the next build; ~/.cargo/bin stays."),
+            ToolCache(id: "simulators", title: "Unavailable Xcode simulators", paths: [path("Library/Developer/CoreSimulator/Devices")],
+                      clearing: .command(tool: "xcrun", arguments: ["simctl", "delete", "unavailable"], whileRunning: nil),
+                      users: ["Simulator"],
+                      note: "Size is all simulator data; only devices whose runtime is no longer installed are deleted."),
+            ToolCache(id: "docker", title: "Docker containers, images, and build cache unused for 30 days", paths: [path(".docker")],
+                      clearing: .command(tool: "docker", arguments: ["system", "prune", "--force", "--filter", "until=\(dockerUnusedHours)h"], whileRunning: nil),
+                      users: [],
+                      note: "Stopped containers, dangling images, unused networks, and build cache older than 30 days; volumes and running containers stay. Docker must be running.",
+                      measuresSize: false)
         ]
     }
 }
@@ -636,7 +648,7 @@ public struct ToolCacheStatus: Identifiable, Equatable, Sendable {
 
 public enum ToolCacheManager {
     static func searchPath(home: URL) -> [String] {
-        ["/opt/homebrew/bin", "/usr/local/bin", home.appendingPathComponent(".local/bin").path,
+        ["/opt/homebrew/bin", "/usr/local/bin", home.appendingPathComponent(".local/bin").path, home.appendingPathComponent(".orbstack/bin").path,
          home.appendingPathComponent(".cargo/bin").path, home.appendingPathComponent("go/bin").path,
          "/usr/local/go/bin", "/usr/bin", "/bin"]
     }
@@ -657,9 +669,9 @@ public enum ToolCacheManager {
         return (caches ?? ToolCache.definitions(home: environment.home)).compactMap { cache in
             let existing = cache.paths.filter { environment.fileManager.fileExists(atPath: $0) }
             guard !existing.isEmpty else { return nil }
-            let size = existing.reduce(UInt64(0)) {
+            let size = cache.measuresSize ? existing.reduce(UInt64(0)) {
                 $0 + ArtifactInspector.inspect($1, checkLocalConfiguration: false, fileManager: environment.fileManager).sizeBytes
-            }
+            } : 0
             var tool: String?
             var blocker: String?
             if case let .command(name, _, whileRunning) = cache.clearing {
@@ -672,7 +684,7 @@ public enum ToolCacheManager {
                 blocker = "\(user) is running"
             }
             if running == nil { blocker = "running programs could not be listed" }
-            if size == 0, blocker == nil { blocker = "it is empty" }
+            if size == 0, cache.measuresSize, blocker == nil { blocker = "it is empty" }
             return ToolCacheStatus(cache: cache, sizeBytes: size, blocker: blocker, toolPath: tool)
         }
     }

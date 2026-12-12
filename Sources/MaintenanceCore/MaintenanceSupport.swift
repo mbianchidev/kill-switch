@@ -16,9 +16,16 @@ public enum MaintenancePath {
         return path.hasPrefix(homePath + "/") ? "~" + path.dropFirst(homePath.count) : path
     }
 
-    /// Resolves every symbolic link, so containment checks cannot be escaped through a link.
+    /// Resolves every symbolic link, so containment checks cannot be escaped through a link. A
+    /// missing path is resolved through its nearest existing folder, so it compares like its parent.
     public static func resolved(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        var url = URL(fileURLWithPath: path).standardizedFileURL
+        var missing: [String] = []
+        while !FileManager.default.fileExists(atPath: url.path), url.pathComponents.count > 1 {
+            missing.insert(url.lastPathComponent, at: 0)
+            url.deleteLastPathComponent()
+        }
+        return missing.reduce(url.resolvingSymlinksInPath()) { $0.appendingPathComponent($1) }.path
     }
 
     public static func isDescendant(_ path: String, of root: String, orEqual: Bool = true) -> Bool {
@@ -315,6 +322,54 @@ public enum AgentSessionRegistry {
         guard pid > 0 else { return false }
         return kill(pid, 0) == 0 || errno == EPERM
     }
+
+    /// Sessions under the roots and the Copilot app's default session folder.
+    public static func loadAll(
+        roots: [String], home: URL, isProcessAlive: (Int32) -> Bool = AgentSessionRegistry.isProcessAlive,
+        fileManager: FileManager = .default
+    ) -> (sessions: [AgentSession], warnings: [String]) {
+        var sessionRoots = Set(roots)
+        sessionRoots.insert(MaintenancePath.resolved(home.appendingPathComponent(".copilot/session-state").path))
+        var sessions: [AgentSession] = []
+        var warnings: [String] = []
+        for root in sessionRoots.sorted() {
+            let loaded = load(root: root, isProcessAlive: isProcessAlive, fileManager: fileManager)
+            sessions += loaded.sessions
+            warnings += loaded.warnings
+        }
+        return (sessions, warnings)
+    }
+}
+
+/// Why a workspace is in use and must be left alone.
+public enum WorkspaceActivity {
+    /// Sessions whose working folder is the workspace, inside it, or contains it.
+    public static func sessions(for workspace: String, in sessions: [AgentSession]) -> [AgentSession] {
+        sessions.filter { session in
+            session.workspacePaths.contains { MaintenancePath.isDescendant($0, of: workspace) || MaintenancePath.isDescendant(workspace, of: $0) }
+        }
+    }
+
+    /// A reason the workspace is active, or nil. Mounted disk image helpers can be ignored when
+    /// images are judged separately.
+    public static func reason(
+        _ path: String, sessions related: [AgentSession], usage: ProcessUsageSnapshot, now: Date, quietPeriod: TimeInterval,
+        ownExecutable: String, ignoringOpenBy ignored: Set<String> = []
+    ) -> String? {
+        if let reason = related.lazy.compactMap({ session in
+            session.activityReason(now: now, quietPeriod: quietPeriod).map {
+                "session \(session.sessionID ?? (session.directory as NSString).lastPathComponent) is protected because \($0)"
+            }
+        }).first {
+            return reason
+        }
+        if !usage.processes(workingIn: path).isEmpty { return "a process is working in it" }
+        if usage.isOpen(path, ignoring: ignored) { return "a process has files open in it" }
+        if !ownExecutable.isEmpty, MaintenancePath.isDescendant(MaintenancePath.resolved(ownExecutable), of: MaintenancePath.resolved(path)) {
+            return "KillSwitch itself runs from it"
+        }
+        return nil
+    }
 }
 
 // MARK: - Git
@@ -364,6 +419,13 @@ public struct GitCheckoutState: Equatable, Sendable {
     public let operationInProgress: String?
 
     public var isLinkedWorktree: Bool { gitDirectory != commonDirectory }
+
+    /// When Git last changed HEAD, the index, or the HEAD reflog of this checkout.
+    public var lastGitActivity: TimeInterval? {
+        ["HEAD", "index", "logs/HEAD"]
+            .compactMap { FileIdentity.read((gitDirectory as NSString).appendingPathComponent($0))?.modified }
+            .max()
+    }
     /// The main checkout that owns this worktree's shared Git directory.
     public var mainCheckout: String { URL(fileURLWithPath: commonDirectory).deletingLastPathComponent().path }
 }
@@ -437,16 +499,64 @@ public struct GitInspector: Sendable {
         }
     }
 
+    /// Every worktree of the repository, the main one first, as `git worktree list` reports it.
+    public func worktreeList(of mainCheckout: String) throws -> [WorktreeListEntry] {
+        WorktreeListParser.parse(try output(mainCheckout, ["worktree", "list", "--porcelain", "-z"]))
+    }
+
     public func linkedWorktrees(of mainCheckout: String) throws -> [String] {
-        try output(mainCheckout, ["worktree", "list", "--porcelain"])
-            .split(separator: "\n")
-            .filter { $0.hasPrefix("worktree ") }
-            .map { URL(fileURLWithPath: String($0.dropFirst("worktree ".count))).standardizedFileURL.path }
+        try worktreeList(of: mainCheckout).map(\.path)
+    }
+
+    /// The GitHub repository of the `origin` remote, if it is one.
+    public func originRepository(at path: String) -> GitHubRepository? {
+        (try? output(path, ["remote", "get-url", "origin"])).flatMap(GitHubRepository.init(remoteURL:))
+    }
+
+    /// The shared Git directory of any checkout, without reading its status.
+    public func commonDirectory(at path: String) throws -> String {
+        let value = try output(path, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return URL(fileURLWithPath: value).standardizedFileURL.path
+    }
+
+    /// Local branches with their tip, upstream, and tracking state (`[gone]` once the remote
+    /// branch was deleted and pruned by a fetch).
+    public func localBranches(at checkout: String) throws -> [LocalBranch] {
+        try output(checkout, ["for-each-ref", "--format=%(refname:short)%00%(objectname)%00%(upstream:short)%00%(upstream:track)", "refs/heads"])
+            .split(separator: "\n").compactMap { line in
+                let fields = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+                guard fields.count == 4, !fields[0].isEmpty else { return nil }
+                return LocalBranch(name: fields[0], head: fields[1], upstream: fields[2].isEmpty ? nil : fields[2],
+                                   upstreamGone: fields[3] == "[gone]")
+            }
+    }
+
+    /// Commits reachable from the revision that no remote-tracking branch contains.
+    public func commitsNotOnAnyRemote(_ revision: String, at checkout: String) throws -> Int {
+        let text = try output(checkout, ["rev-list", "--count", revision, "--not", "--remotes"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let count = Int(text) else { throw MaintenanceError.gitFailed("unexpected rev-list output in \(checkout)") }
+        return count
     }
 
     /// `git worktree remove` without `--force`: Git refuses dirty or locked worktrees.
     public func removeWorktreeCommand(_ worktree: String, mainCheckout: String) -> SoftwareCommand {
         command(mainCheckout, ["worktree", "remove", worktree])
+    }
+
+    /// Removes administrative files of worktrees whose folder is gone; locked ones are kept by Git.
+    public func pruneWorktreesCommand(mainCheckout: String) -> SoftwareCommand {
+        command(mainCheckout, ["worktree", "prune", "--verbose"])
+    }
+
+    /// `git branch -d`: Git refuses a branch that is not merged into its upstream or HEAD.
+    public func deleteBranchCommand(_ branch: String, mainCheckout: String) -> SoftwareCommand {
+        command(mainCheckout, ["branch", "-d", branch])
+    }
+
+    /// Deletes the branch only while it still points at the commit a merged pull request shipped.
+    public func deleteVerifiedBranchCommand(_ branch: String, head: String, mainCheckout: String) -> SoftwareCommand {
+        command(mainCheckout, ["update-ref", "-d", "refs/heads/\(branch)", head])
     }
 }
 
