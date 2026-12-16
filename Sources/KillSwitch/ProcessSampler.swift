@@ -297,6 +297,8 @@ enum ProcessSampler {
                 throw ProcessSamplerError.launchFailed(launchPath, underlying.localizedDescription)
             case .commandFailed(let executable, let status, let message):
                 throw ProcessSamplerError.commandFailed(executable, status, message)
+            case .timedOut:
+                throw runnerError
             }
         } catch {
             throw ProcessSamplerError.launchFailed(launchPath, error.localizedDescription)

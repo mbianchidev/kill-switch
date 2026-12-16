@@ -24,7 +24,10 @@ throughout the app's lifetime, including when another tab is selected or the
 window is hidden. `nettop` and the interface MIB read therefore run continuously, not just
 while Network is selected. `nettop` runs with `-n`: its reverse DNS lookups can block for
 30 seconds, which is past the gap limit for rates and would leave CPU, disk, and network
-at N/A. Energy's heavier power/battery collection runs at
+at N/A. Each command a sample runs is stopped after **5 seconds**. If `nettop`, `top`, `pmset`,
+or `memory_pressure` hangs, only its own values are missing from that sample; the warning shows
+on the page and in the unified log (category `resources`). Without the `ps` process list the
+whole sample is skipped and retried on the next tick. Energy's heavier power/battery collection runs at
 most once every **15 seconds**, only while Energy is visible, including actual
 window visibility.
 Visibility and page leases take effect immediately, including for already-queued

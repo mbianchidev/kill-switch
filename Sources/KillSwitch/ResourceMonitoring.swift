@@ -243,6 +243,7 @@ final class ResourceMonitor: ObservableObject {
         label: "killswitch.resources.sampling", qos: .utility, autoreleaseFrequency: .workItem
     )
     private let logger = Logger(subsystem: "com.killswitch.app", category: "resources")
+    private var loggedWarnings: [String] = []
     private var timer: DispatchSourceTimer?
     private struct MetricSelection: Sendable {
         var metric: ResourceMetric?
@@ -414,6 +415,7 @@ final class ResourceMonitor: ObservableObject {
                     metricSelection.withLock { $0.effectiveMetric == requested }
                 }
             )
+            logWarnings(snapshot.warnings)
             var sampledProcesses = snapshot.processes
             if snapshot.sampledEnergy {
                 updateEnergyHistory(processes: sampledProcesses, now: snapshot.date)
@@ -468,6 +470,14 @@ final class ResourceMonitor: ObservableObject {
                 self?.errorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// Logs each warning when it first appears, not again on every sample while it persists.
+    private func logWarnings(_ warnings: [String]) {
+        for warning in warnings where !loggedWarnings.contains(warning) {
+            logger.warning("Resource sampling is incomplete: \(warning, privacy: .public)")
+        }
+        loggedWarnings = warnings
     }
 
     private func openHistory() {

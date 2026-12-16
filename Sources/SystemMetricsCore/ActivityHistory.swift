@@ -233,7 +233,7 @@ public struct ActivityRateTracker {
         guard let old = previous[identity] else { return ActivityValues() }
         let rates = values.indices.map { index -> Double? in
             let elapsed = dates[index].timeIntervalSince(old.dates[index])
-            guard elapsed >= 0.1, elapsed <= 30,
+            guard elapsed >= 0.1, elapsed <= ResourceSamplingPolicy.maximumRateGapSeconds,
                   let current = values[index], let previous = old.values[index],
                   current >= previous else { return nil }
             return Double(current - previous) / elapsed

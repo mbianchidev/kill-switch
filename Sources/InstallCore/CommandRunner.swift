@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct CommandResult {
@@ -11,6 +12,7 @@ public struct CommandResult {
 public enum CommandRunnerError: LocalizedError {
     case launchFailed(executable: String, underlying: Error)
     case commandFailed(executable: String, status: Int32, message: String)
+    case timedOut(executable: String, seconds: TimeInterval)
 
     public var errorDescription: String? {
         switch self {
@@ -18,6 +20,8 @@ public enum CommandRunnerError: LocalizedError {
             return "Could not launch \(executable): \(underlying.localizedDescription)"
         case let .commandFailed(executable, status, message):
             return "\(executable) exited with status \(status): \(message)"
+        case let .timedOut(executable, seconds):
+            return "\(executable) did not finish within \(String(format: "%g", seconds)) seconds."
         }
     }
 }
@@ -37,6 +41,9 @@ public enum CommandOutputDecoding: Sendable {
 }
 
 public enum CommandRunner {
+    /// How long a timed-out command gets to exit after SIGTERM, and again after SIGKILL.
+    public static let terminationGraceSeconds: TimeInterval = 0.25
+
     private final class DataBox {
         private let lock = NSLock()
         private var data = Data()
@@ -54,11 +61,14 @@ public enum CommandRunner {
         }
     }
 
+    /// With a `timeout`, a command that has not exited and closed its output in time is stopped and
+    /// reported as `timedOut`. Pass one only for read-only commands that are safe to interrupt.
     public static func run(
         _ executable: String,
         arguments: [String] = [],
         environment: [String: String] = [:],
-        outputDecoding: CommandOutputDecoding = .strictUTF8
+        outputDecoding: CommandOutputDecoding = .strictUTF8,
+        timeout: TimeInterval? = nil
     ) throws -> CommandResult {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: executable)
@@ -74,6 +84,11 @@ public enum CommandRunner {
         let errorPipe = Pipe()
         task.standardOutput = outputPipe
         task.standardError = errorPipe
+
+        let exited = DispatchSemaphore(value: 0)
+        if timeout != nil {
+            task.terminationHandler = { _ in exited.signal() }
+        }
 
         do {
             try task.run()
@@ -97,14 +112,35 @@ public enum CommandRunner {
             readers.leave()
         }
 
-        task.waitUntilExit()
-        readers.wait()
+        if let timeout {
+            let deadline = DispatchTime.now() + timeout
+            guard exited.wait(timeout: deadline) == .success else {
+                stop(task, exited: exited)
+                throw CommandRunnerError.timedOut(executable: executable, seconds: timeout)
+            }
+            guard readers.wait(timeout: deadline) == .success else {
+                throw CommandRunnerError.timedOut(executable: executable, seconds: timeout)
+            }
+        } else {
+            task.waitUntilExit()
+            readers.wait()
+        }
 
         return CommandResult(
             status: task.terminationStatus,
             standardOutput: outputDecoding.decode(outputBox.load()),
             standardError: outputDecoding.decode(errorBox.load())
         )
+    }
+
+    /// Never waits indefinitely: a process blocked in the kernel can outlive even SIGKILL.
+    private static func stop(_ task: Process, exited: DispatchSemaphore) {
+        task.terminate()
+        guard exited.wait(timeout: .now() + terminationGraceSeconds) == .timedOut, task.isRunning else { return }
+        if kill(task.processIdentifier, SIGKILL) != 0, errno != ESRCH {
+            fputs("KillSwitch could not stop process \(task.processIdentifier): \(String(cString: strerror(errno)))\n", stderr)
+        }
+        _ = exited.wait(timeout: .now() + terminationGraceSeconds)
     }
 
     @discardableResult

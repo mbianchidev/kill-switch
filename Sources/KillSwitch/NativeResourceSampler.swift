@@ -90,7 +90,7 @@ final class ResourceSampler {
         let policy = ResourceSamplingPolicy.forMetric(metric ?? .cpu)
         if let previousProcessDate {
             let elapsed = now.timeIntervalSince(previousProcessDate)
-            if elapsed <= 0 || elapsed > 30 { resetBaselines() }
+            if elapsed <= 0 || elapsed > ResourceSamplingPolicy.maximumRateGapSeconds { resetBaselines() }
         }
         var warnings: [String] = []
         let beforePS = sampleLifetimeIdentities()
@@ -302,8 +302,18 @@ final class ResourceSampler {
     }
 #endif
 
+    private func runCollector(
+        _ executable: String, arguments: [String], environment: [String: String] = [:],
+        outputDecoding: CommandOutputDecoding = .strictUTF8
+    ) throws -> CommandResult {
+        try CommandRunner.run(
+            executable, arguments: arguments, environment: environment, outputDecoding: outputDecoding,
+            timeout: ResourceSamplingPolicy.collectorTimeoutSeconds
+        )
+    }
+
     private func samplePSProcesses() throws -> [ParsedPSProcess] {
-        let result = try CommandRunner.run(
+        let result = try runCollector(
             "/bin/ps",
             arguments: ["-axo", "pid=,user=,state=,pcpu=,time=,rss=,comm="],
             environment: ["LC_ALL": "C"]
@@ -427,7 +437,7 @@ final class ResourceSampler {
             "-stats", "pid,cpu,time,threads,idlew,power,mem,ports,user,command",
             "-o", "power"
         ]
-        let result = try CommandRunner.run(
+        let result = try runCollector(
             "/usr/bin/top",
             arguments: arguments,
             environment: ["LC_ALL": "C"]
@@ -444,7 +454,7 @@ final class ResourceSampler {
     }
 
     private func sampleNetworkProcesses() throws -> [Int32: ParsedNetworkProcess] {
-        let result = try CommandRunner.run(
+        let result = try runCollector(
             "/usr/bin/nettop",
             arguments: SystemMetricsParser.networkProcessArguments,
             environment: ["LC_ALL": "C"]
@@ -491,7 +501,7 @@ final class ResourceSampler {
 
     private func samplePreventingSleepPIDs() throws -> Set<Int32> {
         // Under LC_ALL=C, pmset writes non-ASCII assertion names in a legacy 8-bit encoding.
-        let result = try CommandRunner.run(
+        let result = try runCollector(
             "/usr/bin/pmset", arguments: ["-g", "assertions"], environment: ["LC_ALL": "C"],
             outputDecoding: .lossyUTF8
         )
@@ -554,7 +564,7 @@ final class ResourceSampler {
         let pressure: Double?
         if allowsPressure() {
             do {
-                let command = try CommandRunner.run("/usr/bin/memory_pressure", arguments: ["-Q"])
+                let command = try runCollector("/usr/bin/memory_pressure", arguments: ["-Q"])
                 guard command.succeeded else { throw commandError(command, name: "memory pressure sampler") }
                 guard let freePercentage = SystemMetricsParser.parseMemoryPressureFreePercentage(command.standardOutput) else {
                     throw parseError("The memory pressure sampler returned an unreadable response.")
@@ -915,7 +925,7 @@ final class ResourceSampler {
     }
 
     private func rate(current: UInt64, previous: UInt64, elapsed: TimeInterval) -> Double? {
-        guard elapsed >= 0.1, elapsed <= 30, current >= previous else { return nil }
+        guard elapsed >= 0.1, elapsed <= ResourceSamplingPolicy.maximumRateGapSeconds, current >= previous else { return nil }
         return Double(current - previous) / elapsed
     }
 

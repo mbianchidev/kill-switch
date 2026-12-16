@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import InstallCore
 import SystemMetricsCore
 
 @main
@@ -261,6 +262,13 @@ struct SystemMetricsChecks {
             "network collection is independent of the selected resource tab"
         )
         check(ResourceSamplingPolicy.continuousIntervalSeconds == 6, "continuous sampling has a fixed six-second cadence")
+        // Energy runs the most commands in one pass: ps, top, pmset, and nettop.
+        let slowestPass = 4 * (ResourceSamplingPolicy.collectorTimeoutSeconds + 2 * CommandRunner.terminationGraceSeconds)
+        check(
+            slowestPass + Double(ResourceSamplingPolicy.continuousIntervalSeconds)
+                < ResourceSamplingPolicy.maximumRateGapSeconds,
+            "even if every command hangs, the next sample arrives before rates are dropped"
+        )
     }
 
     private static func checkResourceChartScales() {
