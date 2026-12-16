@@ -12,6 +12,10 @@ public enum ResourceMetricKind: String, CaseIterable, Identifiable, Sendable {
 
 public struct ResourceSamplingPolicy: Equatable, Sendable {
     public static let continuousIntervalSeconds = 6
+    /// Counters further apart than this are not turned into a rate.
+    public static let maximumRateGapSeconds: TimeInterval = 30
+    /// Limit for each command a sample runs, so one hung command cannot push samples past the rate gap.
+    public static let collectorTimeoutSeconds: TimeInterval = 5
     public let intervalSeconds: Int
     public let usesTop: Bool
     public let collectsMemoryPressure: Bool

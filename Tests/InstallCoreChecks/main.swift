@@ -21,6 +21,7 @@ struct InstallCoreCheckRunner {
             checkAppDistributions()
             try checkAppIconRefresh(root: root)
             try checkLegacyEncodedCommandOutput()
+            try checkCommandTimeouts(root: root)
             var bundleChecks = BundleUpdateChecks()
             for message in try bundleChecks.run(root: root) {
                 fail(message)
@@ -185,6 +186,42 @@ struct InstallCoreCheckRunner {
             strict.standardOutput.isEmpty && strict.standardError.isEmpty,
             "default decoding never returns byte-altered text to callers that write output back"
         )
+    }
+
+    private mutating func checkCommandTimeouts(root: URL) throws {
+        let finished = try CommandRunner.run(
+            "/bin/sh", arguments: ["-c", "/usr/bin/head -c 200000 /dev/zero | /usr/bin/tr '\\0' x; exit 3"], timeout: 10
+        )
+        check(
+            finished.status == 3 && finished.standardOutput.utf8.count == 200_000,
+            "a command that finishes in time keeps its status and its whole output"
+        )
+
+        let pidFile = root.appendingPathComponent("mock-hung-pid")
+        let writePID = "printf '%s' \"$$\" > \(CommandRunner.shellQuote(pidFile.path))"
+        for (name, setup) in [("hung", ""), ("SIGTERM-ignoring", "trap '' TERM; ")] {
+            try checkTimesOut(script: "\(setup)\(writePID); exec /bin/sleep 30", name: "a \(name) command")
+            let pid = try Int32(String(contentsOf: pidFile, encoding: .utf8))
+            check(pid.map { kill($0, 0) != 0 && errno == ESRCH } == true, "a \(name) command is stopped after its timeout")
+        }
+        // The shell exits at once, but its child keeps the output pipe open.
+        try checkTimesOut(script: "/bin/sleep 4 & exit 0", name: "a command whose output never closes")
+    }
+
+    private mutating func checkTimesOut(script: String, name: String) throws {
+        let start = ProcessInfo.processInfo.systemUptime
+        do {
+            _ = try CommandRunner.run("/bin/sh", arguments: ["-c", script], timeout: 0.5)
+            fail("\(name) was not timed out")
+        } catch CommandRunnerError.timedOut(let executable, let seconds) {
+            check(executable == "/bin/sh" && seconds == 0.5, "\(name) reports what timed out")
+            check(
+                CommandRunnerError.timedOut(executable: executable, seconds: seconds).localizedDescription ==
+                    "/bin/sh did not finish within 0.5 seconds.",
+                "the timeout error text is clear"
+            )
+        }
+        check(ProcessInfo.processInfo.systemUptime - start < 3, "\(name) returns soon after its timeout")
     }
 
     private mutating func checkAppIconRefresh(root: URL) throws {

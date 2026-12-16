@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import InstallCore
 import SystemMetricsCore
 
 @main
@@ -100,6 +101,10 @@ struct SystemMetricsChecks {
         check(result[35850]?.sentPackets == 10, "nettop sent packets")
         check(result[35850]?.sentBytes == 3604, "nettop sent bytes")
         check(result[35705]?.sentBytes == 904_214_811, "nettop final row")
+        check(
+            SystemMetricsParser.networkProcessArguments.contains("-n"),
+            "nettop skips reverse DNS, which can stall every sample for 30 seconds"
+        )
     }
 
     private static func checkBatteryPressureAndAssertions() {
@@ -257,6 +262,13 @@ struct SystemMetricsChecks {
             "network collection is independent of the selected resource tab"
         )
         check(ResourceSamplingPolicy.continuousIntervalSeconds == 6, "continuous sampling has a fixed six-second cadence")
+        // Energy runs the most commands in one pass: ps, top, pmset, and nettop.
+        let slowestPass = 4 * (ResourceSamplingPolicy.collectorTimeoutSeconds + 2 * CommandRunner.terminationGraceSeconds)
+        check(
+            slowestPass + Double(ResourceSamplingPolicy.continuousIntervalSeconds)
+                < ResourceSamplingPolicy.maximumRateGapSeconds,
+            "even if every command hangs, the next sample arrives before rates are dropped"
+        )
     }
 
     private static func checkResourceChartScales() {

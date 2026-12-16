@@ -156,6 +156,14 @@ public enum SystemMetricsParser {
         )
     }
 
+    /// `-n` is required: without it `nettop` reverse-resolves every remote address before
+    /// printing, and one unanswered DNS lookup delays the whole sample by 30 seconds.
+    public static let networkProcessArguments = [
+        "-P", "-L", "1", "-x", "-n",
+        "-J", "packets_in,bytes_in,packets_out,bytes_out"
+    ]
+
+    /// Parses `nettop` output produced with `networkProcessArguments`.
     public static func parseNetworkProcesses(_ output: String) -> [Int32: ParsedNetworkProcess] {
         var result: [Int32: ParsedNetworkProcess] = [:]
 
