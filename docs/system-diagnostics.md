@@ -22,7 +22,9 @@ Application icons and executable names appear where macOS exposes them.
 One shared monitor samples CPU, memory, disk, and network every **6 seconds**
 throughout the app's lifetime, including when another tab is selected or the
 window is hidden. `nettop` and the interface MIB read therefore run continuously, not just
-while Network is selected. Energy's heavier power/battery collection runs at
+while Network is selected. `nettop` runs with `-n`: its reverse DNS lookups can block for
+30 seconds, which is past the gap limit for rates and would leave CPU, disk, and network
+at N/A. Energy's heavier power/battery collection runs at
 most once every **15 seconds**, only while Energy is visible, including actual
 window visibility.
 Visibility and page leases take effect immediately, including for already-queued

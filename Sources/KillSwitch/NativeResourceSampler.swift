@@ -446,10 +446,7 @@ final class ResourceSampler {
     private func sampleNetworkProcesses() throws -> [Int32: ParsedNetworkProcess] {
         let result = try CommandRunner.run(
             "/usr/bin/nettop",
-            arguments: [
-                "-P", "-L", "1", "-x",
-                "-J", "packets_in,bytes_in,packets_out,bytes_out"
-            ],
+            arguments: SystemMetricsParser.networkProcessArguments,
             environment: ["LC_ALL": "C"]
         )
         guard result.succeeded else {

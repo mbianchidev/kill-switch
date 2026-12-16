@@ -100,6 +100,10 @@ struct SystemMetricsChecks {
         check(result[35850]?.sentPackets == 10, "nettop sent packets")
         check(result[35850]?.sentBytes == 3604, "nettop sent bytes")
         check(result[35705]?.sentBytes == 904_214_811, "nettop final row")
+        check(
+            SystemMetricsParser.networkProcessArguments.contains("-n"),
+            "nettop skips reverse DNS, which can stall every sample for 30 seconds"
+        )
     }
 
     private static func checkBatteryPressureAndAssertions() {
