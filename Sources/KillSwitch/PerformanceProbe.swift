@@ -5,6 +5,7 @@ import Foundation
 import SwiftUI
 import SystemMetricsCore
 import DevCleanupCore
+import InferenceCore
 import DiskCleanupCore
 import os
 
@@ -50,7 +51,7 @@ enum PerformanceProbe {
             }
         }
         guard (3...5).contains(arguments.count),
-              (footprintScenarios + ["cleanup-settings", "folder-alerts", "homebrew", "applications", "security",
+              (footprintScenarios + ["cleanup-settings", "folder-alerts", "inference", "homebrew", "applications", "security",
                                      "persistence", "baselines", "maintenance", "storage-menu"]).contains(arguments[0]),
               let duration = Double(arguments[1]), (3...7_200).contains(duration),
               let count = Int(arguments[2]), (1...5_000).contains(count) else {
@@ -189,6 +190,9 @@ enum PerformanceProbe {
                 case "folder-alerts":
                     FolderSizeMonitor.shared.publishPerformanceFixture()
                     page = .folderAlerts
+                case "inference":
+                    InferenceMonitor.shared.publishPerformanceFixture()
+                    page = .inference
                 case "homebrew":
                     HomebrewMonitor.shared.publishPerformanceFixture()
                     page = .homebrew
@@ -445,6 +449,7 @@ enum PerformanceProbe {
         copyFeedbackChecks(check)
         dashboardSelectionChecks(check)
         folderAlertStateChecks(check)
+        inferenceSamplingChecks(check)
         let half = SystemVolume(name: "Synthetic HD", path: "/", format: nil, totalBytes: 1_000, availableBytes: 500,
                                 isInternal: true, isRemovable: false)
         check(StorageMenuModel.percent(0.625) == 63 && StorageMenuModel.detail(for: half)?.contains("used") == true,
@@ -2055,6 +2060,25 @@ enum PerformanceProbe {
         check(FolderSizeMonitor.shared.watches.isEmpty, "The probe's folder monitor must not load saved folder watches.")
         check(MaintenanceMonitor.shared.history.isEmpty && !MaintenanceMonitor.shared.settings.scheduleEnabled,
               "The probe's maintenance monitor must start from isolated defaults with the schedule off.")
+    }
+
+    private static func inferenceSamplingChecks(_ check: (Bool, String) -> Void) {
+        let searches = OSAllocatedUnfairLock(initialState: 0)
+        let monitor = InferenceMonitor(collector: InferenceCollector(find: {
+            searches.withLock { $0 += 1 }
+            return []
+        }))
+        let client = UUID()
+        check(!monitor.performanceIsSampling, "Local models must not be sampled before their page is visible.")
+        monitor.setActive(true, client: client)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        check(monitor.performanceIsSampling && searches.withLock { $0 } == 1 && monitor.updatedAt != nil,
+              "A visible Local models page must look for servers immediately.")
+        monitor.setActive(false, client: client)
+        check(!monitor.performanceIsSampling, "Leaving Local models must stop sampling.")
+        monitor.publishPerformanceFixture()
+        check(monitor.servers.first?.currentRate != nil && monitor.servers.last?.currentRate == nil,
+              "Local model fixtures must cover measured and unavailable speeds.")
     }
 
     private static func dashboardSelectionChecks(_ check: (Bool, String) -> Void) {

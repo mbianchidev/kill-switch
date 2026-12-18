@@ -10,7 +10,7 @@ enum AppWindowVisibility {
 }
 
 enum MainTab: String, CaseIterable, Identifiable {
-    case dashboard, resources, memory, disk, network, energy
+    case dashboard, resources, memory, disk, network, energy, inference
     case system, battery, thermal, devServers, connections, destinations, openFiles
     case startup, homebrew, diskCleanup, folderAlerts, cleanup, watchdog
     case applications, security, persistence, baselines, screenTime, diagnostics, keepAwake, updates
@@ -19,7 +19,7 @@ enum MainTab: String, CaseIterable, Identifiable {
 
     static let sections: [(title: String, pages: [MainTab])] = [
         ("Overview", [.dashboard, .system]),
-        ("Performance", [.resources, .memory, .disk, .network, .energy]),
+        ("Performance", [.resources, .memory, .disk, .network, .energy, .inference]),
         ("Investigate", [.devServers, .connections, .destinations, .openFiles]),
         ("Manage", [.startup, .homebrew, .diskCleanup, .folderAlerts, .cleanup, .watchdog]),
         ("Your Mac", [.applications, .security, .persistence, .baselines, .battery, .thermal, .screenTime, .keepAwake]),
@@ -34,6 +34,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .disk: return "Disk activity"
         case .network: return "Network traffic"
         case .energy: return "Energy"
+        case .inference: return "Local models"
         case .system: return "System"
         case .battery: return "Battery"
         case .thermal: return "Thermal"
@@ -67,6 +68,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .folderAlerts: return "folder.badge.gearshape"
         case .network: return "network"
         case .energy: return "bolt"
+        case .inference: return "brain"
         case .system: return "desktopcomputer"
         case .battery: return "battery.100"
         case .thermal: return "thermometer.medium"
@@ -92,7 +94,7 @@ enum MainTab: String, CaseIterable, Identifiable {
     var accent: Color {
         switch self {
         case .resources, .network, .connections, .devServers, .destinations: return Theme.cpuUser
-        case .memory, .battery, .screenTime, .keepAwake: return Theme.memory
+        case .memory, .battery, .screenTime, .keepAwake, .inference: return Theme.memory
         case .energy, .thermal, .watchdog, .homebrew: return Theme.energy
         case .security, .persistence, .baselines: return Theme.screenTime
         case .disk, .diskCleanup, .folderAlerts: return Theme.diskOccupied

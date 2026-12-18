@@ -284,6 +284,8 @@ struct ContentView: View {
             if let metric = selectedTab.metric {
                 ResourcesTab(monitor: resourceMonitor, initialMetric: metric)
             }
+        case .inference:
+            InferenceTab(monitor: InferenceMonitor.shared)
         case .system, .battery, .thermal:
             SystemHealthTab(monitor: systemHealth, resources: resourceMonitor, page: selectedTab)
         case .devServers:

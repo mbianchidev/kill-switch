@@ -3,8 +3,8 @@
 [Documentation index](README.md) | [Usage](usage.md)
 
 Every table and record list shares search, filter, and sorting controls:
-Dashboard, CPU, Memory, Disk activity, Network traffic, Energy, Open files,
-Connections, Destinations and this Mac's IP addresses, Dev servers, Startup,
+Dashboard, CPU, Memory, Disk activity, Network traffic, Energy, Local models
+requests, Open files, Connections, Destinations and this Mac's IP addresses, Dev servers, Startup,
 Homebrew, Applications, Security (protections, macOS updates, outdated Homebrew
 packages), System (volumes and displays), Disk cleanup and its Maintenance
 tables (merged-PR artifacts, worktrees, sessions, scan candidates, caches,

@@ -28,6 +28,7 @@ enum KillSwitchCLI {
 
     static func run(arguments: [String]) -> Int32 {
         if arguments.first == "maintenance" { return MaintenanceCLI.run(arguments: arguments) }
+        if arguments.first == "inference" { return InferenceCLI.run(arguments: arguments) }
         do {
             let command = try DevCleanupCLIParser.parse(arguments)
             let preferences = DevCleanupPreferences()

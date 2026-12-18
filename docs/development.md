@@ -113,6 +113,7 @@ custom CPU, Memory, Disk, Network, and Energy process table keeps its widths in
 | [`SystemMetricsCore`](../Sources/SystemMetricsCore) | Resource/system-health parsing, continuous sampling policy, PID-safe history/rates and inspection, network destination grouping and interface addresses, system details with CPU clusters and kernel limits, HID/SMC sensor and fan decoding, PowerLog battery-history analysis, bounded project discovery, and private SQLite storage |
 | [`StartupCore`](../Sources/StartupCore) | Startup inventory, protected-service policy, command planning, reversible cron/login changes, backups, and the persistence watch inventory, diff, signature/quarantine/location enrichment, and private store |
 | [`BaselineCore`](../Sources/BaselineCore) | Machine baseline model, drift comparison, JSON import/export validation, Markdown reports, daily golden scheduling, and the private baseline library |
+| [`InferenceCore`](../Sources/InferenceCore) | Local model process discovery, ds4 and llama.cpp log parsing, log tailing, llama.cpp metrics, and bounded request and speed history |
 
 [`KillSwitch`](../Sources/KillSwitch) contains the GUI and basename-dispatched
 headless CLI. [`KillSwitchUpdateHelper`](../Sources/KillSwitchUpdateHelper)
@@ -189,6 +190,28 @@ defaults suite. Notifications use the same shared
 path as the watchdog. The in-app banner is a leaf view above the native page
 host; it observes the monitor without making `ContentView` observe updates.
 Opening the visible Folder alerts page acknowledges banner alerts.
+
+## Local model speed model
+
+`InferenceCollector` belongs to one serial queue. Every ten seconds it asks
+`InferenceProcessFinder` for this account's inference processes; argument
+vectors are read once per process lifetime and name, because a launcher such as
+`nohup` becomes the server without changing its PID or start time. `libproc`
+supplies the model file, listening address, and the log, which is standard
+error, then standard output, then another file open for writing named `.log`.
+
+`InferenceLogTail` opens the log only while reading, checks its device and
+inode, reads at most the last 1 MB at first, and keeps incomplete lines for the
+next read. `InferenceLogParser` recognizes only speed lines from ds4 and
+llama.cpp; other lines are dropped. Speeds are the server's own figures, never
+estimated. ds4 logs no request ID, so requests are told apart by prompt length.
+Undated llama.cpp lines from before monitoring keep an unknown time. A
+`llama-server` without a log file but with `--metrics` is read over loopback;
+its counters grow only when a request finishes.
+
+`InferenceMonitor.shared` samples every two seconds only while the Local models
+page and window are visible, so it adds no background work. Probe builds publish
+fictional servers.
 
 ## Software inventory model
 
@@ -328,6 +351,7 @@ swift run ScreenTimeCoreChecks
 swift run SoftwareInventoryCoreChecks
 swift run StartupCoreChecks
 swift run BaselineCoreChecks
+swift run InferenceCoreChecks
 ```
 
 Use the smallest relevant target while iterating. Tests use synthetic processes,

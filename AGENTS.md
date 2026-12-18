@@ -9,8 +9,8 @@ editing. Keep changes focused and preserve existing user changes.
 - `Package.swift`: SwiftPM package, macOS 13+, Swift tools 5.9; no third-party
   package dependencies.
 - `Sources/KillSwitch`: SwiftUI/AppKit GUI and basename-dispatched CLI.
-- `Sources/BaselineCore`, `DevCleanupCore`, `DiskCleanupCore`, `KeepAwakeCore`,
-  `InstallCore`, `MaintenanceCore`, `ScreenTimeCore`, `SoftwareInventoryCore`,
+- `Sources/BaselineCore`, `DevCleanupCore`, `DiskCleanupCore`, `InferenceCore`,
+  `KeepAwakeCore`, `InstallCore`, `MaintenanceCore`, `ScreenTimeCore`, `SoftwareInventoryCore`,
   `StartupCore`, `SystemMetricsCore`: shared behavior and safety rules.
 - `Sources/KillSwitchUpdateHelper`: supervised whole-app replacement.
 - `Tests/*Checks`: executable regression checks, not an XCTest suite.
@@ -35,6 +35,7 @@ swift run ScreenTimeCoreChecks
 swift run SoftwareInventoryCoreChecks
 swift run StartupCoreChecks
 swift run BaselineCoreChecks
+swift run InferenceCoreChecks
 bash scripts/package-macos.sh
 bash scripts/check-macos-package.sh
 bash scripts/benchmark-footprint.sh --suite pull-request --reference origin/main
