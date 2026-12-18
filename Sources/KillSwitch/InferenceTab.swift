@@ -191,29 +191,29 @@ private struct InferenceServerCard: View {
                     .help((request.startedAt ?? request.updatedAt)?.formatted(date: .abbreviated, time: .standard)
                           ?? "This server's log has no timestamps, and the request predates monitoring.")
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 70, ideal: 75)
             TableColumn("Tok/s", sortUsing: TableComparator(field: InferenceRequestFields.generationRate)) { request in
                 Text(request.generationRate.map(formatTokenRate) ?? "N/A").fontWeight(.semibold).monospacedDigit()
             }
-            .width(min: 50, ideal: 65)
+            .width(min: 50, ideal: 55)
             TableColumn("Generated", sortUsing: TableComparator(field: InferenceRequestFields.generated)) { count($0.generatedTokens) }
-                .width(min: 60, ideal: 75)
+                .width(min: 60, ideal: 70)
             TableColumn("Prompt tok/s", sortUsing: TableComparator(field: InferenceRequestFields.promptRate)) { request in
                 Text(request.promptRate.map(formatTokenRate) ?? "N/A").monospacedDigit()
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 70, ideal: 80)
             TableColumn("Prompt tokens", sortUsing: TableComparator(field: InferenceRequestFields.promptTokens)) {
                 count($0.promptTokens ?? $0.processedTokens)
             }
-            .width(min: 70, ideal: 95)
+            .width(min: 70, ideal: 90)
             TableColumn("Cached", sortUsing: TableComparator(field: InferenceRequestFields.cached)) { count($0.cachedTokens) }
-                .width(min: 50, ideal: 65)
+                .width(min: 45, ideal: 50)
             TableColumn("Duration", sortUsing: TableComparator(field: InferenceRequestFields.duration)) { request in
                 Text(request.duration.map { "\($0.formatted(.number.precision(.fractionLength(1)))) s" } ?? "N/A").monospacedDigit()
             }
-            .width(min: 55, ideal: 75)
+            .width(min: 55, ideal: 65)
             TableColumn("Result", sortUsing: TableComparator(field: InferenceRequestFields.outcome)) { Text($0.outcome) }
-                .width(min: 70, ideal: 100)
+                .width(min: 70, ideal: 85)
         }
     }
 
@@ -267,7 +267,7 @@ private struct InferenceSpeedChart: View {
                         .symbolSize(60)
                 }
             }
-            .chartXScale(domain: start...now, range: .plotDimension(endPadding: 18))
+            .chartXScale(domain: start...now, range: .plotDimension(endPadding: 34))
             .chartYScale(domain: .automatic(includesZero: true))
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 4)) {

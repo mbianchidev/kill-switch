@@ -262,6 +262,11 @@ struct InferenceCoreChecks {
             check(reason.contains("--metrics") && servers[2].currentRate == nil, "a server without a source explains how to add one")
         } else { check(false, "a terminal-only server must be unavailable") }
 
+        let loading = try process(13, ["llama-server", "-m", "a.gguf", "--metrics"])
+        if case .unavailable(let reason)? = try InferenceCollector(find: { [loading] }).collect(now: now).first?.source {
+            check(reason.contains("not listening yet"), "a loading server is not told to add a flag it already has")
+        } else { check(false, "a loading server has no source yet") }
+
         try append("slot print_timing: id  0 | task 7 | n_gen =    180, tg =  30.00 t/s, tg_3s =  31.00 t/s\n", to: url)
         reply = metrics(prompt: 110, generated: 260, seconds: 12, active: 1)
         servers = try collector.collect(now: now.addingTimeInterval(2))

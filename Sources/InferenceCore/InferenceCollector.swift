@@ -102,13 +102,22 @@ public final class InferenceCollector {
            let url = InferenceMetricsReader.url(for: listener) {
             return updateFromMetrics(&server, url: url, address: listener.address, now: now)
         }
-        let advice = server.process.command.engine == .llamaCpp
-            ? "Start it with --metrics, or send its output to a file."
-            : "Send its output to a file."
         return InferenceServer(
-            process: server.process, source: .unavailable(reason: "This process reports its speed only in its own terminal. \(advice)"),
+            process: server.process, source: .unavailable(reason: Self.unavailableReason(server.process)),
             activity: .unknown, currentRate: nil, transcript: server.transcript
         )
+    }
+
+    private static func unavailableReason(_ process: InferenceProcess) -> String {
+        if process.command.exposesMetrics {
+            return process.descriptors.listener == nil
+                ? "The server is not listening yet. It may still be loading its model."
+                : "The server's metrics are not available on this Mac's loopback address. Send its output to a file instead."
+        }
+        let terminalOnly = "This process reports its speed only in its own terminal."
+        return process.command.engine == .llamaCpp
+            ? "\(terminalOnly) Start it with --metrics, or send its output to a file."
+            : "\(terminalOnly) Send its output to a file."
     }
 
     private func updateFromLog(_ server: inout Followed, now: Date) -> InferenceServer {
