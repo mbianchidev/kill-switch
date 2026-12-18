@@ -49,8 +49,8 @@ pass of its own.
 ## Navigation
 
 The grouped native sidebar keeps monitoring, investigation, management, and
-personal utilities separate. CPU, Memory, Disk activity, Network traffic, and
-Energy have individual pages. Visited pages retain their filters and sorting;
+personal utilities separate. CPU, Memory, Disk activity, Network traffic,
+Energy, and Local models have individual pages. Visited pages retain their filters and sorting;
 unvisited pages are not instantiated. The dashboard's resource headings and
 system, battery, and thermal cards also open their corresponding pages.
 
@@ -122,6 +122,36 @@ Connections refresh every ten seconds only while visible.
 The [resource reference](system-diagnostics.md#resources) describes all five
 modes, counters, data sources, refresh intervals, and unavailable fields.
 Manual kill buttons follow the [termination safety rules](#safety-and-limitations).
+
+## Local models
+
+**Performance > Local models** shows how many tokens per second the GGUF models
+on this Mac generate. Each running model has its speed **now**, its last
+request, its average, its prompt-reading speed, a chart (15 minutes, 1 hour, or
+24 hours), and a searchable table of recent requests. Averages divide tokens by
+generation time, so long requests weigh more than short ones.
+
+Nothing needs configuring when the server writes its output to a file:
+
+| Server | What KillSwitch reads |
+| --- | --- |
+| `ds4-server` | Its log file, including requests from before KillSwitch opened |
+| `llama-server` and other llama.cpp tools | Their log file; request times are known only from when the page is open |
+| `llama-server --metrics` without a log file | Its metrics on this Mac, which update when a request ends |
+| A server printing only to a terminal | Nothing: it is listed with an explanation |
+
+To give `llama-server` a log, start it like this:
+
+```bash
+llama-server -m model.gguf > llama-server.log 2>&1
+```
+
+Speeds are the server's own measurements. KillSwitch never sends prompts, skips
+every log line that is not a speed line, and keeps no prompt or response text.
+It reads only your own processes, every two seconds, and only while the page is
+visible. History holds the last 200 requests per server and is not saved; a
+restarted server starts again with its current log. N/A means unavailable, not
+zero. The same data is available from [the CLI](cli.md#local-model-speed).
 
 ## Open files
 

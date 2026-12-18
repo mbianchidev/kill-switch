@@ -142,6 +142,22 @@ killswitchctl maintenance worktrees prune --repository ~/workspace/demo --yes --
 is given. A worktree that is not stale exits `1` with code `not_eligible` and
 its reason; one that changed since the preview exits `1` with code `kept`.
 
+## Local model speed
+
+Read the [Local models](usage.md#local-models) data once, without sending a
+prompt:
+
+```bash
+killswitchctl inference status --json
+```
+
+Each entry in `servers` has `pid`, `process`, `engine`, `model`, `source` (`log`,
+`metrics`, or `unavailable`), `detail` (the log path, metrics address, or
+reason), `activity`, `averageTokensPerSecond`, `averagePromptTokensPerSecond`,
+and up to ten `recentRequests`, newest first. `currentTokensPerSecond` is present
+only while a model is generating and its log has timestamps. Unavailable values
+are omitted.
+
 ## Exit codes and errors
 
 | Exit code | Meaning |

@@ -55,6 +55,11 @@ let package = Package(
             path: "Sources/BaselineCore"
         ),
         .target(
+            name: "InferenceCore",
+            dependencies: ["DevCleanupCore", "SystemMetricsCore", "TableQueryCore"],
+            path: "Sources/InferenceCore"
+        ),
+        .target(
             name: "StartupCore",
             dependencies: ["InstallCore", "TableQueryCore"],
             path: "Sources/StartupCore"
@@ -65,6 +70,7 @@ let package = Package(
                 "BaselineCore",
                 "DiskCleanupCore",
                 "DevCleanupCore",
+                "InferenceCore",
                 "InstallCore",
                 "KeepAwakeCore",
                 "MaintenanceCore",
@@ -120,6 +126,11 @@ let package = Package(
             name: "BaselineCoreChecks",
             dependencies: ["BaselineCore"],
             path: "Tests/BaselineCoreChecks"
+        ),
+        .executableTarget(
+            name: "InferenceCoreChecks",
+            dependencies: ["InferenceCore", "SystemMetricsCore", "TableQueryCore"],
+            path: "Tests/InferenceCoreChecks"
         ),
         .executableTarget(
             name: "StartupCoreChecks",

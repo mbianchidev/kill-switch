@@ -89,6 +89,8 @@ See [architecture and development](docs/development.md).
 
 - **Dashboard / Performance:** use the grouped sidebar to compare live data and
   24-hour history. **My processes** is the default.
+- **Local models:** see tokens per second for running GGUF models (ds4, llama.cpp),
+  live and per request, read from their own logs.
 - **Investigate:** browse read-only dev listeners, connections, remote
   destinations, and open files; **Inspect** opens a lifetime-verified,
   per-process view.
@@ -125,6 +127,7 @@ the read-only [status command](docs/cli.md#read-saved-status).
 | Capability | Implemented behavior |
 | --- | --- |
 | Dashboard and resources | Global/per-process CPU, memory, traffic, and disk history for 24 hours, plus live energy and process actions |
+| Local AI models | Generation and prompt tokens per second for local GGUF servers, with a chart and recent requests; read-only, no prompts sent |
 | Process inspection | Dedicated Connections, Destinations, and Open files pages, plus per-process files/connections with search, sorting, and reported advisory locks |
 | Developer listeners | Read-only TCP listeners grouped by project or working directory, Git branch context, copy/reveal/browser actions, and no automatic cleanup |
 | System health | CPU/hardware details, firmware, CPU clusters and caches, kernel limits, storage, displays, and masked identifiers; battery health and 30-day PowerLog history; thermal pressure, temperature sensors, and fan speeds |

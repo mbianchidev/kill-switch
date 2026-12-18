@@ -50,6 +50,9 @@ jobs:
       - name: Test machine baselines and drift reports
         run: swift run BaselineCoreChecks
 
+      - name: Test local model speed monitoring
+        run: swift run InferenceCoreChecks
+
       - name: Test screen time tracking
         run: swift run ScreenTimeCoreChecks
 
