@@ -11,6 +11,8 @@ KillSwitch runs four GitHub Actions workflows:
 | CodeQL | [`codeql.yml`](../.github/workflows/codeql.yml) | push / PR to `main`, weekly | Static analysis for `swift` and `actions` |
 | Performance | [`performance.yml`](../.github/workflows/performance.yml) | PR to `main` (source, scripts, baseline), daily, manual | Paired CPU/RAM footprint check against the base revision; daily full, extended memory-growth, and regression-canary suites against the reviewed baseline (see [performance.md](performance.md)) |
 
+Changes that touch only Markdown trigger none of these on push or pull request.
+
 ## CI runtime
 
 New commits to a PR cancel its older CI runs, avoiding obsolete core checks and
