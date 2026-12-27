@@ -63,6 +63,9 @@ enum CheckError: LocalizedError {
     }
 }
 
+/// Exit status when only paired regressions were found and `--pending` asks to measure them again.
+let needsConfirmation: Int32 = 3
+
 let byteMetrics: Set<String> = ["steadyFootprintBytes", "peakFootprintBytes", "steadyResidentBytes", "peakResidentBytes",
                                 "collectorPeakResidentBytes"]
 
@@ -78,6 +81,10 @@ func median(_ values: [Double]) -> Double? {
     guard !values.isEmpty else { return nil }
     let sorted = values.sorted()
     return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+}
+
+func mean(_ values: [Double]) -> Double? {
+    values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
 }
 
 func load<T: Decodable>(_ type: T.Type, _ path: String) throws -> T {
@@ -129,11 +136,14 @@ struct Options {
     var baseline: String?
     var summary: String?
     var expectViolation = false
+    var confirmation: String?
+    var pending: String?
     var derive: String?
     var source: String?
 
     static let usage = """
         Usage: check-footprint --report REPORT.json --baseline BASELINE.json [--summary SUMMARY.md] [--expect-violation]
+                               [--pending SCENARIOS.txt | --confirmation REPORT.json]
                check-footprint --report REPORT.json [--report ...] --baseline BASELINE.json --derive OUTPUT.json --source TEXT
         """
 
@@ -151,6 +161,8 @@ struct Options {
             case "--baseline": options.baseline = try value()
             case "--summary": options.summary = try value()
             case "--expect-violation": options.expectViolation = true
+            case "--pending": options.pending = try value()
+            case "--confirmation": options.confirmation = try value()
             case "--derive": options.derive = try value()
             case "--source": options.source = try value()
             default: throw CheckError.message("Unknown argument \(arguments[index])\n\(usage)")
@@ -158,6 +170,8 @@ struct Options {
             index += 1
         }
         guard !options.reports.isEmpty, options.baseline != nil,
+              options.pending == nil || options.confirmation == nil,
+              options.derive == nil || (options.pending == nil && options.confirmation == nil),
               options.derive == nil ? options.reports.count == 1 && options.source == nil : options.source != nil else {
             throw CheckError.message(usage)
         }
@@ -247,8 +261,27 @@ func check() throws -> Int32 {
         errors.append("Unsupported environment or suite: no reviewed baseline for \(report.environment.key) / \(suiteName). Measure and review one before enforcing budgets.")
     }
 
+    let confirmation = try options.confirmation.map { try load(Report.self, $0) }
+    if let confirmation {
+        if confirmation.schemaVersion != report.schemaVersion || confirmation.environment.key != report.environment.key
+            || confirmation.settings.suite != report.settings.suite || confirmation.settings.seconds != report.settings.seconds
+            || confirmation.settings.processes != report.settings.processes
+            || confirmation.probes.map({ [$0.name, $0.revision] }) != report.probes.map({ [$0.name, $0.revision] }) {
+            errors.append("The confirmation runs differ from the first report in environment, settings or revisions.")
+        }
+        for run in confirmation.runs where run.status == "failed" {
+            errors.append("Confirmation \(run.probe) \(run.scenario): \(run.error ?? "failed without detail")")
+        }
+    }
+
+    let budgetViolations = violations.count
+
     // Paired comparison with references measured in alternating order on the same runner.
     var pairedRows: [String] = []
+    var pending: Set<String> = []
+    func exceeds(_ current: Double, _ previous: Double, _ absolute: Double) -> Bool {
+        current > previous * (1 + baseline.paired.relativeTolerance) && current - previous > absolute
+    }
     for reference in report.probes.dropFirst() {
         for scenario in report.settings.scenarios {
             for (metric, absolute) in baseline.paired.absoluteTolerance.sorted(by: { $0.key < $1.key }) {
@@ -259,12 +292,34 @@ func check() throws -> Int32 {
                     }
                     continue
                 }
-                let regressed = current > previous * (1 + baseline.paired.relativeTolerance) && current - previous > absolute
-                if regressed {
-                    violations.append("\(scenario) \(metric) \(format(metric, current)) regressed from \(reference.name) \(format(metric, previous))")
+                var state = "ok"
+                if exceeds(current, previous, absolute) {
+                    let finding = "\(scenario) \(metric) \(format(metric, current)) regressed from \(reference.name) \(format(metric, previous))"
+                    if let confirmation {
+                        // Means, because memory of some scenarios settles at one of two levels and a median flips between them.
+                        let extra = [candidate.name, reference.name].map { values(confirmation, probe: $0, scenario: scenario, metric: metric) }
+                        let all = [candidate.name, reference.name].map { values(report, probe: $0, scenario: scenario, metric: metric) }
+                        if extra[0].isEmpty || extra[0].count != extra[1].count {
+                            state = "**unconfirmed**"
+                            errors.append("\(finding), and the confirmation has no complete pairs for it.")
+                        } else if let currentMean = mean(all[0] + extra[0]), let previousMean = mean(all[1] + extra[1]) {
+                            let result = "\(format(metric, currentMean)) against \(format(metric, previousMean)) on average over \(all[0].count + extra[0].count) runs"
+                            if exceeds(currentMean, previousMean, absolute) {
+                                state = "**regressed**"
+                                violations.append("\(finding); confirmed: \(result)")
+                            } else {
+                                state = "not confirmed"
+                                notes.append("\(finding); not confirmed: \(result).")
+                            }
+                        }
+                    } else {
+                        state = "**regressed**"
+                        pending.insert(scenario)
+                        violations.append(finding)
+                    }
                 }
                 let change = previous > 0 ? String(format: "%+.1f%%", 100 * (current - previous) / previous) : "n/a"
-                pairedRows.append("| \(scenario) | \(metric) | \(format(metric, current)) | \(format(metric, previous)) | \(change) | \(regressed ? "**regressed**" : "ok") |")
+                pairedRows.append("| \(scenario) | \(metric) | \(format(metric, current)) | \(format(metric, previous)) | \(change) | \(state) |")
             }
         }
     }
@@ -296,6 +351,11 @@ func check() throws -> Int32 {
     } else if !errors.isEmpty {
         verdict = "FAILED: measurement errors or an unsupported environment."
         status = 1
+    } else if let path = options.pending, !pending.isEmpty, budgetViolations == 0 {
+        try report.settings.scenarios.filter(pending.contains).joined(separator: ",")
+            .write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+        verdict = "Unconfirmed: a paired regression must be measured again."
+        status = needsConfirmation
     } else if !violations.isEmpty {
         verdict = "FAILED: CPU/RAM budget violations."
         status = 1

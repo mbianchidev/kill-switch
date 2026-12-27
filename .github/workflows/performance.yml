@@ -8,6 +8,7 @@ on:
       - "Package.swift"
       - "scripts/measure-footprint.swift"
       - "scripts/check-footprint.swift"
+      - "scripts/test-check-footprint.swift"
       - "scripts/benchmark-footprint.sh"
       - "benchmarks/footprint/**"
       - ".github/workflows/performance.yml"
@@ -40,6 +41,12 @@ jobs:
 
       - name: Show Swift version
         run: swift --version
+
+      - name: Test the footprint checker
+        run: |
+          swiftc -O scripts/check-footprint.swift -o "$RUNNER_TEMP/check-footprint"
+          swiftc scripts/test-check-footprint.swift -o "$RUNNER_TEMP/test-check-footprint"
+          "$RUNNER_TEMP/test-check-footprint" "$RUNNER_TEMP/check-footprint"
 
       - name: Measure with the base revision in alternating order
         env:
