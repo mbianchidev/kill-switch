@@ -16,8 +16,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Merging an up-to-date pull request gives main the files that its run just passed with, so they are not
+  # tested twice. Everything runs again when that run is over a day old (audits must be fresh) or when
+  # dependencies or workflows changed.
+  reuse:
+    name: Look for a passed run of the same files
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Without an answer from this job, everything runs.
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          CACHE_INPUTS: '(^|/)Package\.(swift|resolved)$|^\.github/'
+        run: |
+          changed="$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.files[].filename')"
+          if [ "$(wc -l <<<"$changed")" -ge 300 ] || grep -E "$CACHE_INPUTS" <<<"$changed"; then
+            echo "Dependencies or workflows changed; running everything."
+            exit 0
+          fi
+          tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)"
+          since="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+          for head in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[].head.sha'); do
+            [ "$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
+            run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" \
+              --jq "[.workflow_runs[] | select(.updated_at > \"$since\")][0].html_url // empty")"
+            if [ -n "$run" ]; then
+              echo "::notice::The same files already passed in $run"
+              echo "verified=true" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No recent pull request run passed with these files; running everything."
+
   build:
     name: Build (macOS)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: macos-latest
     steps:
       - name: Checkout

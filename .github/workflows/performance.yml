@@ -74,22 +74,59 @@ jobs:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
 
+      # The same commit on the same runner image was already measured, so a nightly run would only spend
+      # scarce macOS minutes on it again. A new commit, a new image and a manual run are always measured.
+      # A runner without an image version, such as a dedicated one, is measured every night.
+      - name: Identify what this run measures
+        id: subject
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          echo "key=footprint-$SUITE-$GITHUB_SHA-${ImageOS:-dedicated}-${ImageVersion:-$GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Look for the same measurement
+        id: measured
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .footprint-measured
+          key: ${{ steps.subject.outputs.key }}
+
+      - name: Point to the earlier measurement
+        if: steps.measured.outputs.cache-hit == 'true'
+        run: |
+          echo "Commit $GITHUB_SHA already passed on this runner image: $(cat .footprint-measured)" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Show Swift version
+        if: steps.measured.outputs.cache-hit != 'true'
         run: swift --version
 
       - name: Measure against the reviewed baseline
+        if: steps.measured.outputs.cache-hit != 'true'
         env:
           SUITE: ${{ matrix.suite }}
         run: bash scripts/benchmark-footprint.sh --suite "$SUITE" --output "$RUNNER_TEMP/footprint/$SUITE"
 
+      - name: Record the passed measurement
+        id: record
+        if: github.event_name == 'schedule' && steps.measured.outputs.cache-hit != 'true'
+        run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > .footprint-measured
+
+      - name: Keep the record
+        if: steps.record.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .footprint-measured
+          key: ${{ steps.subject.outputs.key }}
+
       - name: Publish comparison
-        if: always()
+        if: always() && steps.measured.outputs.cache-hit != 'true'
         env:
           SUITE: ${{ matrix.suite }}
         run: cat "$RUNNER_TEMP/footprint/$SUITE/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No comparison was produced." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload measurements
-        if: always()
+        if: always() && steps.measured.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: footprint-${{ matrix.suite }}
