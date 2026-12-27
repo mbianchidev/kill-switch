@@ -22,7 +22,7 @@ It needs no desktop interaction and writes `report.json` and `summary.md` to
 
 | Suite | Scenarios | Duration | Use |
 | --- | --- | --- | --- |
-| `pull-request` | `hidden`, `dashboard`, `navigation`, `live-background`, `live-energy` | 30 s × 3, paired | Pull requests |
+| `pull-request` | `hidden`, `dashboard`, `navigation`, `live-background`, `live-energy` | 30 s × 3, paired; 6 more pairs to confirm a regression | Pull requests |
 | `scheduled` | Every footprint scenario, including `live-dashboard` and `live-history` | 30 s × 3 | Daily |
 | `extended` | `live-background`, `navigation` | 20 min × 1 | Daily memory growth |
 | `canary-cpu`, `canary-memory` | `hidden` with an injected regression | 30 s × 3 | Daily self-test |
@@ -113,10 +113,16 @@ comparison with the reference revision.
 - **Budget violations** fail the check. A median above a reviewed budget is a
   regression unless it is noise outside the reviewed variance, which should be
   confirmed by rerunning.
-- **Paired regressions** fail when the candidate exceeds the reference by more
-  than the relative tolerance *and* the per-metric absolute floor. Candidate
-  and reference alternate on the same runner, so shared-runner contention
-  affects both.
+- **Paired regressions** exceed the reference by more than the relative
+  tolerance *and* the per-metric absolute floor. Candidate and reference
+  alternate on the same runner, so shared-runner contention affects both.
+  Medians of three runs still cross the line by chance, so the script measures
+  those scenarios six more times and fails when the means of all nine runs
+  exceed the same tolerances. The comparison uses means there because the
+  memory of `live-energy` settles near 52 or 65 MiB from run to run, and a
+  median flips between the two. The extra runs are in `confirmation.json`, and
+  a difference that was not confirmed stays listed in the summary.
+  Budget violations and failed measurements are never measured again.
 - **Measurement errors and unsupported environments** fail. They never pass
   silently.
 - **Canaries** pass only when the injected regression is reported as a budget
@@ -148,6 +154,17 @@ Canaries measure only `hidden` and are checked against that scenario's
 Any other key, including Intel, another OS major version, or a different
 hardware class, is reported as unsupported and fails until a baseline for it is
 reviewed. Do not reuse budgets across architectures.
+
+## Test the checker
+
+```bash
+swiftc -O scripts/check-footprint.swift -o .build/check-footprint
+swiftc scripts/test-check-footprint.swift -o .build/test-check-footprint
+.build/test-check-footprint .build/check-footprint
+```
+
+It runs the checker on fictional reports and measures nothing. The Performance
+workflow runs it on pull requests.
 
 ## Update the reviewed baseline
 

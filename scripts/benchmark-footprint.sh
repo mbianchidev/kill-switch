@@ -9,7 +9,7 @@ usage() {
 Usage: bash scripts/benchmark-footprint.sh --suite SUITE [--reference GIT_REF] [--output DIR] [--no-check]
 
 Suites:
-  pull-request   bounded paired check of the main scenarios (30 s x 3 runs)
+  pull-request   bounded paired check of the main scenarios (30 s x 3 runs, 6 more to confirm a paired regression)
   scheduled      every footprint scenario, including live collectors and a 24-hour history (30 s x 3 runs)
   extended       20-minute live-background and navigation runs for memory growth
   canary-cpu     pull-request budgets with a deliberate CPU regression; passes only if it is detected
@@ -37,6 +37,9 @@ INJECT=()
 EXPECT=()
 CANARY=0
 HISTORY_PROCESSES=500
+# Six more pairs separate a regression from noise; the checker exits with 3 to ask for them.
+CONFIRMATION_REPETITIONS=6
+NEEDS_CONFIRMATION=3
 case "$SUITE" in
   pull-request)
     SCENARIOS="hidden,dashboard,navigation,live-background,live-energy"; SECONDS_PER_RUN=30; REPETITIONS=3 ;;
@@ -94,17 +97,36 @@ if [ -n "$REFERENCE" ]; then
   PROBES+=(--probe "reference=$REFERENCE_PROBE" --revision "reference=$REFERENCE_REVISION")
 fi
 
+measure() {
+  local report="$1" repetitions="$2" scenarios="$3"
+  "$WORK/measure-footprint" "${PROBES[@]}" --output "$report" --suite "$BASELINE_SUITE" \
+    --seconds "$SECONDS_PER_RUN" --repetitions "$repetitions" --processes 1000 \
+    --history-processes "$HISTORY_PROCESSES" --scenarios "$scenarios" ${INJECT[@]+"${INJECT[@]}"}
+}
+
+check() {
+  "$WORK/check-footprint" --report "$OUTPUT/report.json" --baseline "$ROOT/benchmarks/footprint/baseline.json" \
+    --summary "$OUTPUT/summary.md" "$@"
+}
+
+rm -f "$OUTPUT/report.json" "$OUTPUT/confirmation.json"
 echo "Measuring $SUITE: $SCENARIOS"
 STATUS=0
-"$WORK/measure-footprint" "${PROBES[@]}" --output "$OUTPUT/report.json" --suite "$BASELINE_SUITE" \
-  --seconds "$SECONDS_PER_RUN" --repetitions "$REPETITIONS" --processes 1000 \
-  --history-processes "$HISTORY_PROCESSES" --scenarios "$SCENARIOS" ${INJECT[@]+"${INJECT[@]}"} || STATUS=$?
+measure "$OUTPUT/report.json" "$REPETITIONS" "$SCENARIOS" || STATUS=$?
 [ -f "$OUTPUT/report.json" ] || die "The harness did not write a report."
 
 if [ "$CHECK" -eq 1 ]; then
   CHECK_STATUS=0
-  "$WORK/check-footprint" --report "$OUTPUT/report.json" --baseline "$ROOT/benchmarks/footprint/baseline.json" \
-    --summary "$OUTPUT/summary.md" ${EXPECT[@]+"${EXPECT[@]}"} || CHECK_STATUS=$?
+  check --pending "$WORK/pending" ${EXPECT[@]+"${EXPECT[@]}"} || CHECK_STATUS=$?
+  if [ "$CHECK_STATUS" -eq "$NEEDS_CONFIRMATION" ]; then
+    PENDING="$(cat "$WORK/pending")"
+    echo "Measuring again to confirm the paired regression: $PENDING"
+    measure "$OUTPUT/confirmation.json" "$CONFIRMATION_REPETITIONS" "$PENDING" \
+      || echo "Some confirmation runs failed; the check reports them." >&2
+    [ -f "$OUTPUT/confirmation.json" ] || die "The harness did not write a confirmation report."
+    CHECK_STATUS=0
+    check --confirmation "$OUTPUT/confirmation.json" || CHECK_STATUS=$?
+  fi
   # A canary run's own failed measurements are already reported by the checker.
   if [ "$CANARY" -eq 1 ] || [ "$CHECK_STATUS" -ne 0 ]; then STATUS=$CHECK_STATUS; fi
 fi
