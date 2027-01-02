@@ -11,7 +11,8 @@ KillSwitch runs four GitHub Actions workflows:
 | CodeQL | [`codeql.yml`](../.github/workflows/codeql.yml) | push / PR to `main`, weekly | Static analysis for `swift` and `actions` |
 | Performance | [`performance.yml`](../.github/workflows/performance.yml) | PR to `main` (source, scripts, baseline), daily, manual | Paired CPU/RAM footprint check against the base revision; daily full, extended memory-growth, and regression-canary suites against the reviewed baseline, once per commit and runner image (see [performance.md](performance.md)) |
 
-Changes that touch only Markdown trigger none of these on push or pull request.
+Changes that touch only Markdown trigger none of these on push. On a pull request
+they run only CodeQL's short gate, without an analysis.
 
 ## CI runtime
 
@@ -62,6 +63,16 @@ the current package size or hosted-runner performance.
 > compiled. A warm incremental build skips unchanged files, producing a partial
 > database. Each run must compile clean after CodeQL initialization, including
 > the app, update helper, shared core targets, and check executables.
+
+### Merge gate
+
+`main` requires the **CodeQL gate** check. It passes pull requests that change
+only Markdown. For any other pull request it fails when the analysis did not
+succeed, or when it found an error-level alert or a high or critical security
+alert that `main` does not have.
+
+Require this check, not a "code scanning results" rule: that rule waits for an
+analysis, so Markdown-only pull requests could never merge.
 
 ### Enabling it (one-time)
 

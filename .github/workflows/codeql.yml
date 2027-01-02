@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**/*.md']
+  # No path filter here: main requires the gate job, so it must report on every pull request.
   pull_request:
     branches: [main]
-    paths-ignore: ['**/*.md']
   schedule:
     # Weekly, matching the previous default-setup cadence.
     - cron: "31 7 * * 1"
@@ -19,8 +19,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Look for code changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.check.outputs.code }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          code=true
+          # GitHub lists at most 3000 files, so larger pull requests are always analyzed.
+          if [ -n "$PR" ] && [ "$CHANGED_FILES" -lt 3000 ]; then
+            files="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty)')"
+            if [ -n "$files" ] && ! grep -qv '\.md$' <<<"$files"; then
+              code=false
+            fi
+          fi
+          echo "Code changes: $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.runner }}
     permissions:
       security-events: write
@@ -57,3 +87,48 @@ jobs:
         uses: github/codeql-action/analyze@1a818fd5f97ed0ee9a823421bd5b171add01227f # v4.36.2
         with:
           category: "/language:${{ matrix.language }}"
+
+  # The only CodeQL check that main requires. It passes Markdown-only pull requests, and blocks the others
+  # when the analysis did not finish or found a new error or a new high or critical security alert.
+  gate:
+    name: CodeQL gate
+    if: always() && github.event_name == 'pull_request'
+    needs: [changes, analyze]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      security-events: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          ANALYZE: ${{ needs.analyze.result }}
+        run: |
+          if [ "$CHANGES" = success ] && [ "$CODE" = false ]; then
+            echo "Only Markdown changed, so there is nothing to analyze."
+            exit 0
+          fi
+          if [ "$CHANGES" != success ] || [ "$ANALYZE" != success ]; then
+            echo "::error::CodeQL did not finish (changes: $CHANGES, analysis: $ANALYZE)."
+            exit 1
+          fi
+          blocking_alerts() {
+            gh api --paginate "repos/$REPO/code-scanning/alerts?state=open&tool_name=CodeQL&per_page=100&ref=$1" \
+              --jq '.[] | select(.rule.severity == "error" or .rule.security_severity_level == "high"
+                or .rule.security_severity_level == "critical") | "\(.number) \(.rule.id) \(.html_url)"'
+          }
+          found="$(blocking_alerts "refs/pull/$PR/merge")"
+          known="$(blocking_alerts refs/heads/main)"
+          new=""
+          while read -r number rule url; do
+            [ -n "$number" ] || continue
+            if ! grep -q "^$number " <<<"$known"; then
+              echo "::error::New CodeQL alert: $rule $url"
+              new=true
+            fi
+          done <<<"$found"
+          [ -z "$new" ] || exit 1
+          echo "CodeQL found no new blocking alerts."
