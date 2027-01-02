@@ -24,6 +24,10 @@ With [Homebrew](https://brew.sh) installed, use the
 brew install --cask synctune-io/tap/killswitch
 ```
 
+Installed it from `mbianchidev/tap`? That tap is closing.
+[Move to the new one](https://github.com/synctune-io/homebrew-tap/blob/main/docs/migrating-from-mbianchidev-tap.md),
+and don't skip the `brew trust` step: without it, Homebrew stops updating the app.
+
 The cask installs the universal prebuilt app as `/Applications/KillSwitch.app`
 and links `killswitchctl` into Homebrew's `bin` directory. Keep Homebrew on
 `PATH`; no manual CLI symlink or Swift build is needed. Installation does not
