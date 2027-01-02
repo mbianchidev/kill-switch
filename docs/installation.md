@@ -18,11 +18,15 @@
 ## Homebrew cask
 
 With [Homebrew](https://brew.sh) installed, use the
-[`mbianchidev/tap`](https://github.com/mbianchidev/homebrew-tap) cask:
+[`synctune-io/tap`](https://github.com/synctune-io/homebrew-tap) cask:
 
 ```bash
-brew install --cask mbianchidev/tap/killswitch
+brew install --cask synctune-io/tap/killswitch
 ```
+
+Installed it from `mbianchidev/tap`? That tap is closing.
+[Move to the new one](https://github.com/synctune-io/homebrew-tap/blob/main/docs/migrating-from-mbianchidev-tap.md),
+and don't skip the `brew trust` step: without it, Homebrew stops updating the app.
 
 The cask installs the universal prebuilt app as `/Applications/KillSwitch.app`
 and links `killswitchctl` into Homebrew's `bin` directory. Keep Homebrew on
@@ -140,7 +144,7 @@ Homebrew for version management:
 
 ```bash
 brew update
-brew upgrade --cask --greedy mbianchidev/tap/killswitch
+brew upgrade --cask --greedy synctune-io/tap/killswitch
 ```
 
 The cask declares a built-in updater, so `--greedy` includes it in Homebrew
@@ -160,7 +164,7 @@ types and their requirements.
 any login item you added in System Settings, then run:
 
 ```bash
-brew uninstall --cask mbianchidev/tap/killswitch
+brew uninstall --cask synctune-io/tap/killswitch
 ```
 
 Homebrew removes its app and `killswitchctl` link. Preferences are retained.
