@@ -32,7 +32,7 @@ developer tools; Windows and Linux are not supported.
 With [Homebrew](https://brew.sh) installed:
 
 ```bash
-brew install --cask mbianchidev/tap/killswitch
+brew install --cask synctune-io/tap/killswitch
 ```
 
 This installs the app and `killswitchctl`. Open **KillSwitch** from `/Applications`.
